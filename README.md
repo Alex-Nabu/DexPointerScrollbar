@@ -99,17 +99,16 @@ On One UI 8 DeX, a maximized app window hides its caption bar. The caption comes
 
 The overlay cursor does not generate those mouse hover events by itself. `dispatchGesture` injects touch, not `SOURCE_MOUSE` hover, and a normal app cannot call `InputManager.injectInputEvent`.
 
-When the cursor parks on the top or bottom edge of a DeX display, DeX Pointer does this:
+The cursor no longer does anything when it reaches the top edge. The hover attempt and the inward swipe never revealed a maximized caption on One UI 8, and the swipe moved the window. Assign **Show window bar** to a trackpad button in Settings when you need the caption. That action clicks the window's Restore or Maximize control, or the caption menu, when the accessibility tree exposes it. Toggling a maximized window back to a normal window leaves the caption visible. It is not one of the default buttons. The default row stays Close, Home, Back, Recents.
+
+When the cursor parks on the bottom edge of a DeX display, DeX Pointer still tries to reveal a hidden taskbar:
 
 1. The cursor overlay is a full-display window with `FLAG_NOT_TOUCHABLE`, so it does not own the edge strip.
-2. It tries to inject a mouse hover at `y = 0` or at the bottom edge. That call is not part of the public SDK and needs the signature permission `INJECT_EVENTS`, so it fails on a normal install.
-3. If hover injection is unavailable, it looks for a caption node and tries `ACTION_EXPAND`, then sends a slow inward drag and a short tap at the edge.
-
-On One UI 8 those touch fallbacks do not reveal a maximized caption. The caption follows a real mouse hover at the top edge, and this app cannot inject `SOURCE_MOUSE` events without `INJECT_EVENTS`. Assign **Show window bar** to a trackpad button in Settings when you need the caption. That action clicks the window's Restore or Maximize control, or the caption menu, when the accessibility tree exposes it. Toggling a maximized window back to a normal window leaves the caption visible. It is not one of the default buttons. The default row stays Close, Home, Back, Recents.
+2. It tries to inject a mouse hover at the bottom edge. That call is not part of the public SDK and needs the signature permission `INJECT_EVENTS`, so it fails on a normal install.
+3. If hover injection is unavailable, it sends a short swipe inward from the bottom edge on the same display, using `GestureDescription.setDisplayId`.
 
 Limits:
 
-- Automatic top-edge reveal needs a mouse hover that a normal install cannot send.
 - Show window bar works only when the caption control is present in the accessibility tree. A fully hidden caption may expose no node, and the action then fails with a short toast.
 - True immersive fullscreen is outside this path.
 - This has to be confirmed on the phone. The build machine has no DeX display.
@@ -131,7 +130,7 @@ Back, Home, and Recents use `performGlobalAction` only while the cursor is on th
 
 The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, Toggle phone keyboard, or Show window bar. Show window bar is optional and is not in the default row. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
 
-Hold-and-drag in Firefox (`org.mozilla.firefox`) uses a separate timing. GeckoView treats a touch drag differently from most apps: a very short press can be lost, and a new pointer-down in the middle of the stroke can open the long-press menu and cancel the drag. Firefox gets a 160 ms still hold before the first move, a slower first move, and no mid-stroke re-press. That hold stays under the usual long-press threshold. Other apps keep the normal drag timing.
+Hold-and-drag uses the same path in every app, including Firefox. Each continued stroke lasts about 16 ms. Android starts a continued stroke at the previous stroke's scheduled end, so sending every finger move queues those strokes and the content falls behind. While one segment is in flight, later moves replace a single pending point. When that segment finishes, only the latest point is sent.
 
 The overlay cursor changes shape from the accessibility tree. Near the edge or corner of a freeform window it shows a resize cursor. Over an editable text field it shows an I-beam. Over a clickable item it shows the hand. A maximized window that fills the display does not get resize cursors on the screen edge.
 

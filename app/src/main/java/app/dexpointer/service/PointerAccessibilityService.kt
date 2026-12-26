@@ -70,9 +70,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         displayActions = DisplayActions(this, gestures, handler)
         mouseHover = MouseHoverInjector(this)
         quickActions = QuickActions(this, gestures, displayActions, mouseHover)
-        edgeReveal = EdgeRevealController(handler, mouseHover, gestures) { displayId ->
-            displayActions.expandCaption(displayId)
-        }
+        edgeReveal = EdgeRevealController(handler, mouseHover, gestures)
         settings = store.load()
         store.register(this)
         displays.start()
@@ -315,8 +313,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private fun startDrag() {
         dragging = true
         overlays.setPressed(true)
-        val packageName = gestures.packageAt(cursor.x, cursor.y, targetDisplayId)
-        gestures.startDrag(cursor.x, cursor.y, targetDisplayId, packageName)
+        gestures.startDrag(cursor.x, cursor.y, targetDisplayId)
     }
 
     private fun dragBy(dx: Float, dy: Float) {

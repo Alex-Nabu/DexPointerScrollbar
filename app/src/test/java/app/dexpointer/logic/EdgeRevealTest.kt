@@ -6,12 +6,19 @@ import org.junit.Test
 
 class EdgeRevealTest {
     @Test
-    fun topEdgeFiresOnceAfterDwell() {
+    fun topEdgeDoesNotReveal() {
         val tracker = EdgeRevealTracker(edgePx = 3f, dwellMs = 280L)
         assertNull(tracker.onCursor(y = 1f, height = 1080f, nowMs = 0L, enabled = true))
-        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 200L, enabled = true))
-        assertEquals(ScreenEdge.TOP, tracker.onCursor(y = 0f, height = 1080f, nowMs = 280L, enabled = true))
-        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 600L, enabled = true))
+        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 280L, enabled = true))
+        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 800L, enabled = true))
+    }
+
+    @Test
+    fun bottomEdgeFiresOnceAfterDwell() {
+        val tracker = EdgeRevealTracker(edgePx = 3f, dwellMs = 100L)
+        tracker.onCursor(y = 1079f, height = 1080f, nowMs = 0L, enabled = true)
+        assertEquals(ScreenEdge.BOTTOM, tracker.onCursor(y = 1079f, height = 1080f, nowMs = 100L, enabled = true))
+        assertNull(tracker.onCursor(y = 1079f, height = 1080f, nowMs = 400L, enabled = true))
     }
 
     @Test
@@ -27,7 +34,7 @@ class EdgeRevealTest {
     @Test
     fun phoneDisplayDoesNotArmReveal() {
         val tracker = EdgeRevealTracker()
-        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 0L, enabled = false))
-        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 1000L, enabled = false))
+        assertNull(tracker.onCursor(y = 1079f, height = 1080f, nowMs = 0L, enabled = false))
+        assertNull(tracker.onCursor(y = 1079f, height = 1080f, nowMs = 1000L, enabled = false))
     }
 }
