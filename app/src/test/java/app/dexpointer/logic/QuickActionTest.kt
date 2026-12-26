@@ -2,6 +2,7 @@ package app.dexpointer.logic
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QuickActionTest {
@@ -12,21 +13,28 @@ class QuickActionTest {
             QuickAction.DEFAULT_SLOTS,
         )
         assertEquals(QuickAction.DEFAULT_SLOTS, PointerSettings().buttonSlots)
-        assertFalse(QuickAction.entries.any { it.name == QuickAction.REMOVED_SHOW_WINDOW_BAR })
+        assertTrue(QuickAction.entries.contains(QuickAction.SHOW_WINDOW_BAR))
+        assertFalse(QuickAction.DEFAULT_SLOTS.contains(QuickAction.SHOW_WINDOW_BAR))
+        assertEquals("Bar", QuickAction.SHOW_WINDOW_BAR.shortLabel())
     }
 
     @Test
-    fun removedWindowBarSlotsMigrateToTheSlotDefault() {
+    fun savedWindowBarSlotsStayAssigned() {
         val decoded = SettingsCodec.decode(
             mapOf(
-                SettingsCodec.KEY_BUTTON_SLOT_0 to QuickAction.REMOVED_SHOW_WINDOW_BAR,
-                SettingsCodec.KEY_BUTTON_SLOT_1 to QuickAction.REMOVED_SHOW_WINDOW_BAR,
+                SettingsCodec.KEY_BUTTON_SLOT_0 to QuickAction.SHOW_WINDOW_BAR.name,
+                SettingsCodec.KEY_BUTTON_SLOT_1 to QuickAction.SHOW_WINDOW_BAR.name,
                 SettingsCodec.KEY_BUTTON_SLOT_2 to QuickAction.COPY.name,
-                SettingsCodec.KEY_BUTTON_SLOT_3 to QuickAction.REMOVED_SHOW_WINDOW_BAR,
+                SettingsCodec.KEY_BUTTON_SLOT_3 to QuickAction.SHOW_WINDOW_BAR.name,
             ),
         )
         assertEquals(
-            listOf(QuickAction.CLOSE, QuickAction.HOME, QuickAction.COPY, QuickAction.RECENTS),
+            listOf(
+                QuickAction.SHOW_WINDOW_BAR,
+                QuickAction.SHOW_WINDOW_BAR,
+                QuickAction.COPY,
+                QuickAction.SHOW_WINDOW_BAR,
+            ),
             decoded.buttonSlots,
         )
     }

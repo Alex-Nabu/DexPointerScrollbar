@@ -6,9 +6,11 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.graphics.Rect
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import app.dexpointer.R
 import app.dexpointer.data.SettingsStore
@@ -25,6 +27,7 @@ import app.dexpointer.logic.PointerSettings
 import app.dexpointer.logic.ScrollHapticMapper
 import app.dexpointer.logic.ScrollMapping
 import app.dexpointer.logic.TextInputFocus
+import app.dexpointer.logic.WindowBarSwipe
 
 class PointerAccessibilityService : AccessibilityService(), SharedPreferences.OnSharedPreferenceChangeListener {
     private lateinit var store: SettingsStore
@@ -70,7 +73,15 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         displayActions = DisplayActions(this, gestures, handler)
         mouseHover = MouseHoverInjector(this)
         quickActions = QuickActions(this, gestures, displayActions, mouseHover)
-        edgeReveal = EdgeRevealController(handler, mouseHover, gestures)
+        edgeReveal = EdgeRevealController(
+            handler,
+            mouseHover,
+            gestures,
+            topEdgeEnabled = { settings.showWindowBarAtTopEdge },
+            windowFillsDisplay = { displayId, width, height ->
+                focusedWindowFillsDisplay(displayId, width, height)
+            },
+        )
         settings = store.load()
         store.register(this)
         displays.start()
@@ -121,6 +132,9 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
                     rebindDisplay(keepCursor = true)
                 } else {
                     overlays.applySettings(settings)
+                }
+                if (previous.showWindowBarAtTopEdge != settings.showWindowBarAtTopEdge) {
+                    edgeReveal.reset()
                 }
                 refreshNotification()
                 scheduleAutoHide()
@@ -176,6 +190,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     fun runQuickAction(action: QuickAction): Boolean {
         return try {
             ensureDisplay()
+            if (action == QuickAction.SHOW_WINDOW_BAR && dragging) endDrag()
             gestures.recoverIfStuck()
             val delivered = quickActions.perform(
                 action = action,
@@ -200,6 +215,35 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     fun cancelActiveDrag() {
         runSafely("cancel drag") {
             if (dragging) endDrag()
+        }
+    }
+
+    private fun focusedWindowFillsDisplay(displayId: Int, width: Float, height: Float): Boolean {
+        return try {
+            val windows: List<AccessibilityWindowInfo> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                windowsOnAllDisplays.get(displayId).orEmpty()
+            } else {
+                windows.orEmpty()
+            }
+            val focused = windows.firstOrNull { window ->
+                window.isFocused && window.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+            } ?: windows.firstOrNull { window ->
+                window.isActive && window.type == AccessibilityWindowInfo.TYPE_APPLICATION
+            } ?: return false
+            val bounds = Rect()
+            focused.getBoundsInScreen(bounds)
+            if (bounds.isEmpty) return false
+            WindowBarSwipe.windowFillsDisplay(
+                left = bounds.left.toFloat(),
+                top = bounds.top.toFloat(),
+                right = bounds.right.toFloat(),
+                bottom = bounds.bottom.toFloat(),
+                displayWidth = width,
+                displayHeight = height,
+            )
+        } catch (error: RuntimeException) {
+            android.util.Log.w("DexPointerService", "Window fill check failed on display $displayId", error)
+            false
         }
     }
 

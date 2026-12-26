@@ -298,6 +298,13 @@
                     android:id="@+id/slot3Action"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchShowWindowBarAtTopEdge"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/setting_show_window_bar_at_top_edge" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

@@ -21,6 +21,7 @@ enum class QuickAction {
     SELECT_ALL,
     LOCK_SCREEN,
     TOGGLE_PHONE_KEYBOARD,
+    SHOW_WINDOW_BAR,
     ;
 
     fun shortLabel(): String = when (this) {
@@ -39,20 +40,14 @@ enum class QuickAction {
         SELECT_ALL -> "All"
         LOCK_SCREEN -> "Lock"
         TOGGLE_PHONE_KEYBOARD -> "Keys"
+        SHOW_WINDOW_BAR -> "Bar"
     }
 
     companion object {
         val DEFAULT_SLOTS: List<QuickAction> = listOf(CLOSE, HOME, BACK, RECENTS)
 
-        const val REMOVED_SHOW_WINDOW_BAR = "SHOW_WINDOW_BAR"
-
-        /**
-         * Saved slots may still name the removed fullscreen-exit action.
-         * Those slots return to that position's default action.
-         */
         fun parse(raw: String?, fallback: QuickAction): QuickAction {
             if (raw.isNullOrBlank()) return fallback
-            if (raw == REMOVED_SHOW_WINDOW_BAR) return fallback
             return entries.firstOrNull { it.name == raw } ?: fallback
         }
     }

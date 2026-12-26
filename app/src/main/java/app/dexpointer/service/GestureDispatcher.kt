@@ -15,6 +15,7 @@ import app.dexpointer.logic.CursorHint
 import app.dexpointer.logic.CursorHints
 import app.dexpointer.logic.DragMoveCoalescer
 import app.dexpointer.logic.GestureGate
+import app.dexpointer.logic.WindowBarSwipe
 import app.dexpointer.logic.WindowFrame
 import kotlin.math.hypot
 
@@ -43,6 +44,10 @@ class GestureDispatcher(private val service: AccessibilityService) {
     private var endAfterSegment = false
     private var endX = 0f
     private var endY = 0f
+    private var pendingWindowBarSwipe: Runnable? = null
+    private var windowBarToken = 0
+    private var windowBarLogged = false
+    private var windowBarTimeout: Runnable? = null
 
     var onNeedsRecovery: (() -> Unit)? = null
 
@@ -250,9 +255,95 @@ class GestureDispatcher(private val service: AccessibilityService) {
     }
 
     /**
+     * One touch stroke from the top center of [displayId] that matches the
+     * adb swipe which revealed the DeX window bar. Any pending gesture is
+     * finished first. Dispatch state is reset when the stroke completes or
+     * is cancelled.
+     */
+    fun showWindowBarSwipe(displayId: Int, width: Float, height: Float): Boolean {
+        if (width < 16f || height < 16f) return false
+        val hadPendingStroke = drag.active || endAfterSegment || dragStroke != null || gate.inFlight()
+        reset("window bar")
+        val dispatchSwipe = Runnable {
+            pendingWindowBarSwipe = null
+            dispatchWindowBarSwipe(displayId, width, height)
+        }
+        pendingWindowBarSwipe = dispatchSwipe
+        if (hadPendingStroke) {
+            handler.postDelayed(dispatchSwipe, WINDOW_BAR_SETTLE_MS)
+        } else {
+            dispatchSwipe.run()
+        }
+        return true
+    }
+
+    private fun dispatchWindowBarSwipe(displayId: Int, width: Float, height: Float) {
+        val x = WindowBarSwipe.startX(width)
+        val endY = WindowBarSwipe.endY(height)
+        val path = Path().apply {
+            moveTo(x, 0f)
+            lineTo(x, endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0, WindowBarSwipe.DURATION_MS)
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setDisplayId(displayId)
+        }
+        val token = gate.begin(SystemClock.uptimeMillis())
+        windowBarToken = token
+        windowBarLogged = false
+        val callback = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                finishWindowBarSwipe(token, displayId, x, endY, "completed")
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                finishWindowBarSwipe(token, displayId, x, endY, "cancelled")
+            }
+        }
+        val accepted = try {
+            service.dispatchGesture(builder.build(), callback, handler)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Window bar swipe failed on display $displayId", error)
+            false
+        }
+        if (!accepted) {
+            finishWindowBarSwipe(token, displayId, x, endY, "cancelled")
+            return
+        }
+        val timeout = Runnable {
+            finishWindowBarSwipe(token, displayId, x, endY, "cancelled")
+        }
+        windowBarTimeout = timeout
+        handler.postDelayed(timeout, WindowBarSwipe.DURATION_MS + CALLBACK_SLACK_MS)
+    }
+
+    private fun finishWindowBarSwipe(
+        token: Int,
+        displayId: Int,
+        x: Float,
+        endY: Float,
+        result: String,
+    ) {
+        if (token != windowBarToken || windowBarLogged) return
+        windowBarLogged = true
+        windowBarToken = 0
+        windowBarTimeout?.let { handler.removeCallbacks(it) }
+        windowBarTimeout = null
+        val ownedGate = gate.finish(token)
+        Log.i(
+            WINDOW_BAR_TAG,
+            "swipe ($x,0)->($x,$endY) displayId=$displayId $result",
+        )
+        if (ownedGate || !gate.inFlight()) {
+            reset("window bar done")
+        }
+    }
+
+    /**
      * Touch swipe inward from the top or bottom edge of [displayId].
      * The bottom-edge call is the taskbar fallback. Recents also uses a bottom
-     * swipe. The top-edge path is unused by cursor parking.
+     * swipe. Notifications still uses the top-edge path.
      */
     fun edgeSwipe(top: Boolean, displayId: Int, width: Float, height: Float, anchorX: Float) {
         if (width < 16f || height < 16f) return
@@ -308,6 +399,8 @@ class GestureDispatcher(private val service: AccessibilityService) {
 
     fun reset(reason: String) {
         Log.w(TAG, "Resetting gesture dispatch: $reason")
+        pendingWindowBarSwipe?.let { handler.removeCallbacks(it) }
+        pendingWindowBarSwipe = null
         handler.removeCallbacks(dragKeepAlive)
         handler.removeCallbacks(segmentWatchdog)
         val strokeToLift = if ((drag.active || endAfterSegment || dragStroke != null) && !lifting) dragStroke else null
@@ -649,6 +742,8 @@ class GestureDispatcher(private val service: AccessibilityService) {
 
     companion object {
         private const val TAG = "DexPointerGesture"
+        private const val WINDOW_BAR_TAG = "DexPointerWin"
+        private const val WINDOW_BAR_SETTLE_MS = 40L
         private const val TAP_MS = 48L
         private const val LONG_PRESS_MS = 650L
         private const val SCROLL_MS = 56L

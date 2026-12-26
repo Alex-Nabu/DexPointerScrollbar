@@ -16,6 +16,7 @@ class SettingsCodecTest {
         assertEquals(CursorStyle.ARROW, defaults.cursorStyle)
         assertFalse(defaults.motionTrail)
         assertFalse(defaults.phoneKeyboard)
+        assertFalse(defaults.showWindowBarAtTopEdge)
         assertTrue(defaults.hapticsEnabled)
         assertTrue(defaults.invertedScroll)
     }
@@ -57,6 +58,7 @@ class SettingsCodecTest {
             cursorStyle = CursorStyle.DOT,
             motionTrail = true,
             phoneKeyboard = true,
+            showWindowBarAtTopEdge = true,
             buttonSlots = listOf(
                 QuickAction.ZOOM_OUT,
                 QuickAction.NOTIFICATIONS,

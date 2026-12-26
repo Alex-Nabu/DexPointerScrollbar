@@ -12,14 +12,16 @@ import app.dexpointer.logic.ScreenEdge
 /**
  * Reveals a hidden DeX taskbar when the overlay cursor parks on the bottom edge.
  *
- * The top edge is left alone. A maximized caption follows a real mouse hover,
- * which this app cannot inject, and the touch fallback moved the window instead
- * of showing the caption. Show window bar remains a button the user can assign.
+ * When the top-edge setting is on, a cursor parked at y = 0 on an external
+ * display runs the same single window-bar swipe as the assignable button.
+ * That top path is skipped unless the focused window fills the display.
  */
 class EdgeRevealController(
     private val handler: Handler,
     private val injector: MouseHoverInjector,
     private val gestures: GestureDispatcher,
+    private val topEdgeEnabled: () -> Boolean,
+    private val windowFillsDisplay: (displayId: Int, width: Float, height: Float) -> Boolean,
 ) {
     private val tracker = EdgeRevealTracker()
     private var hoverEdge: ScreenEdge? = null
@@ -62,24 +64,35 @@ class EdgeRevealController(
         pendingDisplayId = displayId
         pendingDragging = dragging
         val external = displayId != Display.DEFAULT_DISPLAY
+        val includeTop = external && !dragging && topEdgeEnabled()
         val edge = tracker.onCursor(
             y = cursor.y,
             height = bounds.height,
             nowMs = SystemClock.uptimeMillis(),
             enabled = external && !dragging,
+            includeTop = includeTop,
         )
-        val parked = tracker.edgeAt(cursor.y, bounds.height)
+        val parked = tracker.edgeAt(cursor.y, bounds.height, includeTop)
         if (!external || parked == null || dragging) {
             handler.removeCallbacks(dwellCheck)
             stopHover()
         } else if (tracker.awaitingDwell()) {
             handler.removeCallbacks(dwellCheck)
-            handler.postDelayed(dwellCheck, EdgeRevealTracker.DWELL_MS)
+            handler.postDelayed(dwellCheck, tracker.dwellMsFor(parked))
         } else {
             handler.removeCallbacks(dwellCheck)
         }
         if (edge == null) return
+        if (edge == ScreenEdge.TOP) {
+            revealTop(bounds, displayId)
+            return
+        }
         reveal(cursor, bounds, displayId)
+    }
+
+    private fun revealTop(bounds: DisplayBounds, displayId: Int) {
+        if (!windowFillsDisplay(displayId, bounds.width, bounds.height)) return
+        gestures.showWindowBarSwipe(displayId, bounds.width, bounds.height)
     }
 
     private fun reveal(cursor: CursorPoint, bounds: DisplayBounds, displayId: Int) {

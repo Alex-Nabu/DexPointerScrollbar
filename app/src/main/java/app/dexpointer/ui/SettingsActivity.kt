@@ -62,6 +62,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<MaterialSwitch>(R.id.switchInvertedScroll).isChecked = settings.invertedScroll
         findViewById<MaterialSwitch>(R.id.switchMotionTrail).isChecked = settings.motionTrail
         findViewById<MaterialSwitch>(R.id.switchPhoneKeyboard).isChecked = settings.phoneKeyboard
+        findViewById<MaterialSwitch>(R.id.switchShowWindowBarAtTopEdge).isChecked = settings.showWindowBarAtTopEdge
         findViewById<RadioGroup>(R.id.pointerStyleGroup).check(
             if (settings.cursorStyle == CursorStyle.DOT) R.id.styleDot else R.id.styleArrow,
         )
@@ -98,6 +99,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<MaterialSwitch>(R.id.switchInvertedScroll).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<MaterialSwitch>(R.id.switchMotionTrail).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<MaterialSwitch>(R.id.switchPhoneKeyboard).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        findViewById<MaterialSwitch>(R.id.switchShowWindowBarAtTopEdge).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.sidebarSideGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.pointerStyleGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.displayGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
@@ -141,6 +143,7 @@ class SettingsActivity : AppCompatActivity() {
             QuickAction.SELECT_ALL -> R.string.action_select_all
             QuickAction.LOCK_SCREEN -> R.string.action_lock_screen
             QuickAction.TOGGLE_PHONE_KEYBOARD -> R.string.action_toggle_phone_keyboard
+            QuickAction.SHOW_WINDOW_BAR -> R.string.action_show_window_bar
         },
     )
 
@@ -169,6 +172,7 @@ class SettingsActivity : AppCompatActivity() {
             invertedScroll = findViewById<MaterialSwitch>(R.id.switchInvertedScroll).isChecked,
             motionTrail = findViewById<MaterialSwitch>(R.id.switchMotionTrail).isChecked,
             phoneKeyboard = findViewById<MaterialSwitch>(R.id.switchPhoneKeyboard).isChecked,
+            showWindowBarAtTopEdge = findViewById<MaterialSwitch>(R.id.switchShowWindowBarAtTopEdge).isChecked,
             cursorStyle = if (findViewById<RadioGroup>(R.id.pointerStyleGroup).checkedRadioButtonId == R.id.styleDot) {
                 CursorStyle.DOT
             } else {
