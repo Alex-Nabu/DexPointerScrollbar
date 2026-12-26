@@ -11,7 +11,7 @@ class SettingsCodecTest {
         val defaults = PointerSettings()
         assertEquals(SidebarSide.RIGHT, defaults.sidebarSide)
         assertEquals(PointerSettings.DEFAULT_CURSOR_COLOR, defaults.cursorColor)
-        assertEquals(0xFFFFFFFF.toInt(), defaults.cursorColor)
+        assertEquals(0xFF111111.toInt(), defaults.cursorColor)
         assertEquals(24f, defaults.cursorSizeDp, 0.01f)
         assertTrue(defaults.hapticsEnabled)
     }
@@ -32,6 +32,8 @@ class SettingsCodecTest {
             pointerVisible = false,
             displayPreference = DisplayPreference.EXTERNAL,
             naturalScroll = false,
+            wheelScrollSpeed = 1.6f,
+            trackpadScrollSpeed = 0.8f,
         )
         val decoded = SettingsCodec.decode(SettingsCodec.encode(original))
         assertEquals(original.sanitized(), decoded)
@@ -56,5 +58,13 @@ class SettingsCodecTest {
         assertEquals(0L, decoded.autoHideMs)
         assertEquals(DisplayPreference.AUTO, decoded.displayPreference)
         assertFalse(decoded.sidebarSide == SidebarSide.LEFT)
+    }
+
+    @Test
+    fun legacyWhiteDefaultMigratesToBlackDexCursor() {
+        val decoded = SettingsCodec.decode(
+            mapOf(SettingsCodec.KEY_CURSOR_COLOR to PointerSettings.LEGACY_DEFAULT_CURSOR_COLOR.toString()),
+        )
+        assertEquals(PointerSettings.DEFAULT_CURSOR_COLOR, decoded.cursorColor)
     }
 }

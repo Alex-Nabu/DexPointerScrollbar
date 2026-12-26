@@ -45,10 +45,6 @@ class OverlayHost(
             gravity = Gravity.TOP or Gravity.START
             placeAtHotspot(this, cursor, cursorSize)
         }
-        addSafely(wm, pointerView, cursorLp)
-        cursorView = pointerView
-        cursorParams = cursorLp
-
         val sidebarWidth = (settings.sidebarWidthDp * density).toInt().coerceAtLeast(16)
         val sidebar = SidebarStripView(displayContext, onSidebarScroll, onSidebarHaptic).apply {
             configure(
@@ -59,14 +55,28 @@ class OverlayHost(
             )
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val sidebarLp = overlayParams(sidebarWidth, WindowManager.LayoutParams.MATCH_PARENT, touchable = true).apply {
+        // The wheel is visual on the pointer display. It must not take touches,
+        // or injected clicks and the cursor itself get stuck on the right edge.
+        val sidebarLp = overlayParams(sidebarWidth, WindowManager.LayoutParams.MATCH_PARENT, touchable = false).apply {
             gravity = Gravity.TOP or if (settings.sidebarSide == SidebarSide.LEFT) Gravity.START else Gravity.END
             y = 0
         }
         addSafely(wm, sidebar, sidebarLp)
         sidebarView = sidebar
         sidebarParams = sidebarLp
+
+        // Add the cursor last so it stays above the edge wheel.
+        addSafely(wm, pointerView, cursorLp)
+        cursorView = pointerView
+        cursorParams = cursorLp
         setVisible(settings.pointerVisible)
+    }
+
+    fun setPointerKind(kind: PointerKind) {
+        val view = cursorView ?: return
+        if (view.pointerKind() == kind) return
+        view.setPointerKind(kind)
+        moveCursor(lastCursor)
     }
 
     fun moveCursor(point: CursorPoint) {
@@ -127,8 +137,11 @@ class OverlayHost(
     }
 
     private fun placeAtHotspot(params: WindowManager.LayoutParams, point: CursorPoint, size: Int) {
-        params.x = (point.x - size * CursorView.HOTSPOT_X_FRACTION).toInt()
-        params.y = (point.y - size * CursorView.HOTSPOT_Y_FRACTION).toInt()
+        val view = cursorView
+        val hx = view?.hotspotXFraction() ?: CursorView.ARROW_HOTSPOT_X
+        val hy = view?.hotspotYFraction() ?: CursorView.ARROW_HOTSPOT_Y
+        params.x = (point.x - size * hx).toInt()
+        params.y = (point.y - size * hy).toInt()
     }
 
     private fun addSafely(wm: WindowManager, view: android.view.View, params: WindowManager.LayoutParams) {

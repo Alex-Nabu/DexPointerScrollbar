@@ -18,6 +18,9 @@ object SettingsCodec {
     const val KEY_POINTER_VISIBLE = "pointer_visible"
     const val KEY_DISPLAY_PREF = "display_preference"
     const val KEY_NATURAL_SCROLL = "natural_scroll"
+    const val KEY_WHEEL_SCROLL_SPEED = "wheel_scroll_speed"
+    const val KEY_TRACKPAD_SCROLL_SPEED = "trackpad_scroll_speed"
+    const val KEY_CURSOR_STYLE = "cursor_style_version"
 
     fun encode(settings: PointerSettings): Map<String, String> {
         val clean = settings.sanitized()
@@ -35,6 +38,9 @@ object SettingsCodec {
             KEY_POINTER_VISIBLE to clean.pointerVisible.toString(),
             KEY_DISPLAY_PREF to clean.displayPreference.name,
             KEY_NATURAL_SCROLL to clean.naturalScroll.toString(),
+            KEY_WHEEL_SCROLL_SPEED to clean.wheelScrollSpeed.toString(),
+            KEY_TRACKPAD_SCROLL_SPEED to clean.trackpadScrollSpeed.toString(),
+            KEY_CURSOR_STYLE to CURSOR_STYLE_VERSION,
         )
     }
 
@@ -42,7 +48,7 @@ object SettingsCodec {
         val defaults = PointerSettings()
         return PointerSettings(
             cursorSizeDp = values[KEY_CURSOR_SIZE].toFloatOr(defaults.cursorSizeDp),
-            cursorColor = values[KEY_CURSOR_COLOR].toIntOr(defaults.cursorColor),
+            cursorColor = migratedCursorColor(values),
             cursorSpeed = values[KEY_CURSOR_SPEED].toFloatOr(defaults.cursorSpeed),
             cursorAcceleration = values[KEY_CURSOR_ACCEL].toFloatOr(defaults.cursorAcceleration),
             sidebarSide = values[KEY_SIDEBAR_SIDE].toEnumOr(defaults.sidebarSide),
@@ -54,8 +60,23 @@ object SettingsCodec {
             pointerVisible = values[KEY_POINTER_VISIBLE].toBooleanOr(defaults.pointerVisible),
             displayPreference = values[KEY_DISPLAY_PREF].toEnumOr(defaults.displayPreference),
             naturalScroll = values[KEY_NATURAL_SCROLL].toBooleanOr(defaults.naturalScroll),
+            wheelScrollSpeed = values[KEY_WHEEL_SCROLL_SPEED].toFloatOr(defaults.wheelScrollSpeed),
+            trackpadScrollSpeed = values[KEY_TRACKPAD_SCROLL_SPEED].toFloatOr(defaults.trackpadScrollSpeed),
         ).sanitized()
     }
+
+    private fun migratedCursorColor(values: Map<String, String?>): Int {
+        val stored = values[KEY_CURSOR_COLOR].toIntOr(PointerSettings.DEFAULT_CURSOR_COLOR)
+        val style = values[KEY_CURSOR_STYLE]
+        // The first build defaulted to a white arrow. Move that old default to
+        // the current DeX-style black arrow, and leave any other chosen color alone.
+        if (style != CURSOR_STYLE_VERSION && stored == PointerSettings.LEGACY_DEFAULT_CURSOR_COLOR) {
+            return PointerSettings.DEFAULT_CURSOR_COLOR
+        }
+        return stored
+    }
+
+    const val CURSOR_STYLE_VERSION = "2"
 
     private fun String?.toFloatOr(fallback: Float): Float = this?.toFloatOrNull() ?: fallback
     private fun String?.toIntOr(fallback: Int): Int = this?.toIntOrNull() ?: fallback

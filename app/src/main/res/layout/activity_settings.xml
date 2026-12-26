@@ -139,6 +139,32 @@
             android:layout_height="wrap_content"
             android:max="100" />
 
+        <TextView
+            android:id="@+id/labelWheelScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/text" />
+
+        <SeekBar
+            android:id="@+id/seekWheelScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100" />
+
+        <TextView
+            android:id="@+id/labelTrackpadScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/text" />
+
+        <SeekBar
+            android:id="@+id/seekTrackpadScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100" />
+
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/switchNaturalScroll"
             android:layout_width="match_parent"

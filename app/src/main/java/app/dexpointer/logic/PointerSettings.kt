@@ -25,6 +25,8 @@ data class PointerSettings(
     val pointerVisible: Boolean = true,
     val displayPreference: DisplayPreference = DisplayPreference.AUTO,
     val naturalScroll: Boolean = true,
+    val wheelScrollSpeed: Float = ScrollSpeed.DEFAULT,
+    val trackpadScrollSpeed: Float = ScrollSpeed.DEFAULT,
 ) {
     fun sanitized(): PointerSettings = copy(
         cursorSizeDp = cursorSizeDp.coerceIn(MIN_CURSOR_DP, MAX_CURSOR_DP),
@@ -34,11 +36,14 @@ data class PointerSettings(
         sidebarOpacity = sidebarOpacity.coerceIn(MIN_OPACITY, MAX_OPACITY),
         hapticIntensity = hapticIntensity.coerceIn(0f, 1f),
         autoHideMs = autoHideMs.coerceIn(0L, MAX_AUTO_HIDE_MS),
+        wheelScrollSpeed = wheelScrollSpeed.coerceIn(ScrollSpeed.MIN, ScrollSpeed.MAX),
+        trackpadScrollSpeed = trackpadScrollSpeed.coerceIn(ScrollSpeed.MIN, ScrollSpeed.MAX),
     )
 
     companion object {
-        const val DEFAULT_CURSOR_COLOR: Int = 0xFFFFFFFF.toInt()
-        const val DEFAULT_CURSOR_OUTLINE: Int = 0xFF1A1A1A.toInt()
+        const val DEFAULT_CURSOR_COLOR: Int = 0xFF111111.toInt()
+        const val DEFAULT_CURSOR_OUTLINE: Int = 0xFFFFFFFF.toInt()
+        const val LEGACY_DEFAULT_CURSOR_COLOR: Int = 0xFFFFFFFF.toInt()
         const val MIN_CURSOR_DP = 16f
         const val MAX_CURSOR_DP = 64f
         const val MIN_SPEED = 0.4f
@@ -52,9 +57,9 @@ data class PointerSettings(
         const val MAX_AUTO_HIDE_MS = 30_000L
 
         val CURSOR_COLORS: IntArray = intArrayOf(
+            0xFF111111.toInt(),
             0xFFFFFFFF.toInt(),
             0xFF4FC3F7.toInt(),
-            0xFF111111.toInt(),
             0xFFFFC107.toInt(),
             0xFFEF5350.toInt(),
             0xFF66BB6A.toInt(),

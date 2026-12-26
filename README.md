@@ -2,7 +2,7 @@
 
 DeX Pointer is a native Android mouse for the phone screen and for Samsung DeX. It draws its own cursor, turns the phone into a touchpad, and adds a haptic scroll wheel on either edge. It is an independent app with its own name and artwork.
 
-The pointer defaults to a DeX-style arrow: white fill, dark outline, tip as the hotspot. Size and color stay adjustable in Settings.
+The pointer defaults to the current DeX-style cursor: a black arrow with a white outline, tip as the hotspot. Over a link or clickable item it changes to an original pointing-hand icon. Size and color stay adjustable in Settings.
 
 ## Features
 
@@ -21,7 +21,7 @@ The pointer defaults to a DeX-style arrow: white fill, dark outline, tip as the 
   - Three-finger swipe up opens Recents, down goes Home, and left or right switches apps.
   - Four-finger tap opens the Apps screen on Android 12 and later.
 - Scroll wheel on the left or right edge. The default side is the right. Dragging the wheel scrolls the content under the cursor and ticks with haptic feedback. Tapping the wheel does nothing.
-- Settings for cursor size, cursor color, speed, acceleration, wheel side, wheel width, wheel opacity, haptics, haptic strength, auto-hide, natural scroll, and which display the pointer uses.
+- Settings for cursor size, cursor color, speed, acceleration, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, and which display the pointer uses. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
 - Onboarding that opens Accessibility settings and explains restricted settings for sideloaded installs.
 - Persistent notification and Quick Settings tile to show or hide the pointer.
 - When a DeX or other external display is connected, Automatic display mode puts the cursor and wheel on that display and leaves the phone as the touchpad.
@@ -78,6 +78,11 @@ On Samsung DeX, a right click is commonly delivered as that kind of long-press o
 - Display add, remove, rotation, and density changes rebind the overlays and rescale the cursor. Starting or stopping DeX should move the pointer without restarting the app.
 - Freeform DeX windows are targeted by display coordinates, so a click lands on whichever window is under the cursor, including a title bar or resize edge.
 - Automatic mode prefers a live presentation display, which is how wired and wireless DeX usually appear.
+- Cursor bounds use the external display's own size. A DeX display is not clamped to the phone panel. On a Galaxy S23+ the phone is 1080 px wide in portrait, while XREAL One Pro glasses are typically 1920×1080, so using the phone size would stop the cursor before the right edge of the glasses.
+
+### Right-edge blocking
+
+The right-side scroll wheel was a touchable overlay drawn above the cursor, and the same strip on the phone trackpad consumed touches that started on the right edge. On the pointer display that overlay sat in the way of the cursor and received injected clicks near the right edge. On the trackpad, a finger that reached the right strip stopped moving the cursor. The wheel on the pointer display is now visual only and does not take touches, the cursor is drawn above it, and the trackpad keeps cursor movement when a stroke starts on the wheel and then moves sideways. A vertical drag that starts on the wheel still scrolls, and a tap on the wheel still does nothing.
 
 ### DeX limitations
 

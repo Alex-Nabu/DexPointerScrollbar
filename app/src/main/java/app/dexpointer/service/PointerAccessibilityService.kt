@@ -36,6 +36,10 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private var scrollMapper = ScrollHapticMapper(28f, 0.7f, true)
     private val hideRunnable = Runnable { overlays.setVisible(false) }
 
+    companion object {
+        private const val HOVER_DEBOUNCE_MS = 90L
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         store = SettingsStore(this)
@@ -114,8 +118,9 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     fun globalRecents() = performGlobalAction(GLOBAL_ACTION_RECENTS)
     fun globalNotifications() = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
 
-    fun scrollFromSidebar(delta: Float) {
-        scrollBy(0f, delta, fromSidebar = true)
+    fun scrollFromSidebar(delta: Float, fingerDelta: Float = delta) {
+        val scaled = app.dexpointer.logic.ScrollSpeed.apply(delta, settings.wheelScrollSpeed)
+        scrollBy(0f, scaled, fromSidebar = true, hapticDelta = fingerDelta)
     }
 
     fun globalAllApps() {
@@ -129,7 +134,10 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private fun handlePadAction(action: PadAction) {
         noteActivity()
         when (action.type) {
-            PadActionType.MOVE -> moveBy(action.dx, action.dy)
+            PadActionType.MOVE -> {
+                moveBy(action.dx, action.dy)
+                scheduleHoverCheck()
+            }
             PadActionType.LEFT_CLICK -> click()
             PadActionType.DOUBLE_CLICK -> {
                 gestures.tap(cursor.x, cursor.y, targetDisplayId)
@@ -142,7 +150,11 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             PadActionType.SCROLL -> {
                 val dx = ScrollMapping.contentDelta(action.dx, settings.naturalScroll)
                 val dy = ScrollMapping.contentDelta(action.dy, settings.naturalScroll)
-                scrollBy(dx, dy, fromSidebar = false)
+                scrollBy(
+                    app.dexpointer.logic.ScrollSpeed.apply(dx, settings.trackpadScrollSpeed),
+                    app.dexpointer.logic.ScrollSpeed.apply(dy, settings.trackpadScrollSpeed),
+                    fromSidebar = false,
+                )
             }
             PadActionType.ZOOM -> gestures.zoom(
                 cursor.x,
@@ -166,6 +178,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     }
 
     private fun moveBy(dx: Float, dy: Float) {
+        refreshBoundsIfNeeded()
         cursor = CursorMath.move(
             position = cursor,
             dx = dx,
@@ -205,13 +218,35 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         gestures.endDrag(cursor.x, cursor.y)
     }
 
-    private fun scrollBy(dx: Float, dy: Float, fromSidebar: Boolean) {
+    private fun scrollBy(dx: Float, dy: Float, fromSidebar: Boolean, hapticDelta: Float = dy) {
         noteActivity()
+        refreshBoundsIfNeeded()
         gestures.scroll(cursor.x, cursor.y, dx, dy, targetDisplayId, bounds.width, bounds.height)
         if (fromSidebar && settings.hapticsEnabled) {
-            val ticks = scrollMapper.consume(dy)
+            val ticks = scrollMapper.consume(app.dexpointer.logic.ScrollSpeed.hapticDistance(hapticDelta))
             if (ticks.isNotEmpty()) haptics.playTicks(ticks)
         }
+    }
+
+    private fun refreshBoundsIfNeeded() {
+        val display = displays.display(targetDisplayId) ?: return
+        val latest = displays.boundsFor(display)
+        if (latest.width != bounds.width || latest.height != bounds.height) {
+            cursor = CursorMath.rescale(cursor, bounds, latest)
+            bounds = latest
+            overlays.moveCursor(cursor)
+        }
+    }
+
+    private fun scheduleHoverCheck() {
+        handler.removeCallbacks(hoverRunnable)
+        handler.postDelayed(hoverRunnable, HOVER_DEBOUNCE_MS)
+    }
+
+    private val hoverRunnable = Runnable {
+        if (dragging) return@Runnable
+        val interactive = gestures.isInteractiveAt(cursor.x, cursor.y, targetDisplayId)
+        overlays.setPointerKind(if (interactive) PointerKind.HAND else PointerKind.ARROW)
     }
 
     private fun rebindDisplay(keepCursor: Boolean) {

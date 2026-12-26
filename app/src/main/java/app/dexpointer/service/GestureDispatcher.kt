@@ -19,6 +19,26 @@ class GestureDispatcher(private val service: AccessibilityService) {
     private var lastDragTime = 0L
     private var busy = false
 
+    fun isInteractiveAt(x: Float, y: Float, displayId: Int): Boolean {
+        val root = windowRoot(displayId) ?: return false
+        val leaf = deepestNodeAt(root, x.toInt(), y.toInt()) ?: return false
+        val chain = ArrayList<app.dexpointer.logic.HoverNode>()
+        var current: AccessibilityNodeInfo? = leaf
+        var depth = 0
+        while (current != null && depth < 6) {
+            val hasClick = current.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+            chain += app.dexpointer.logic.HoverNode(
+                clickable = current.isClickable,
+                hasClickAction = hasClick,
+                className = current.className?.toString(),
+                roleDescription = null,
+            )
+            current = current.parent
+            depth++
+        }
+        return app.dexpointer.logic.HoverTarget.shouldShowHand(chain)
+    }
+
     fun tap(x: Float, y: Float, displayId: Int) {
         val path = Path().apply { moveTo(x, y) }
         dispatch(path, TAP_MS, displayId, null)

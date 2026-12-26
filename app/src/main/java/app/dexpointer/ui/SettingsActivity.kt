@@ -10,6 +10,7 @@ import app.dexpointer.R
 import app.dexpointer.data.SettingsStore
 import app.dexpointer.logic.DisplayPreference
 import app.dexpointer.logic.PointerSettings
+import app.dexpointer.logic.ScrollSpeed
 import app.dexpointer.logic.SidebarSide
 
 class SettingsActivity : AppCompatActivity() {
@@ -33,6 +34,8 @@ class SettingsActivity : AppCompatActivity() {
         seek(R.id.seekSidebarOpacity, (settings.sidebarOpacity * 100).toInt())
         seek(R.id.seekHaptic, (settings.hapticIntensity * 100).toInt())
         seek(R.id.seekAutoHide, (settings.autoHideMs / 1000L).toInt())
+        seek(R.id.seekWheelScroll, progressOf(settings.wheelScrollSpeed, ScrollSpeed.MIN, ScrollSpeed.MAX))
+        seek(R.id.seekTrackpadScroll, progressOf(settings.trackpadScrollSpeed, ScrollSpeed.MIN, ScrollSpeed.MAX))
         findViewById<SwitchMaterial>(R.id.switchHaptics).isChecked = settings.hapticsEnabled
         findViewById<SwitchMaterial>(R.id.switchNaturalScroll).isChecked = settings.naturalScroll
         findViewById<RadioGroup>(R.id.sidebarSideGroup).check(
@@ -57,6 +60,8 @@ class SettingsActivity : AppCompatActivity() {
         listen(R.id.seekSidebarOpacity) { saveFromUi() }
         listen(R.id.seekHaptic) { saveFromUi() }
         listen(R.id.seekAutoHide) { saveFromUi() }
+        listen(R.id.seekWheelScroll) { saveFromUi() }
+        listen(R.id.seekTrackpadScroll) { saveFromUi() }
         listen(R.id.seekColor) { saveFromUi() }
         findViewById<SwitchMaterial>(R.id.switchHaptics).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<SwitchMaterial>(R.id.switchNaturalScroll).setOnCheckedChangeListener { _, _ -> saveFromUi() }
@@ -80,6 +85,8 @@ class SettingsActivity : AppCompatActivity() {
             autoHideMs = findViewById<SeekBar>(R.id.seekAutoHide).progress * 1000L,
             hapticsEnabled = findViewById<SwitchMaterial>(R.id.switchHaptics).isChecked,
             naturalScroll = findViewById<SwitchMaterial>(R.id.switchNaturalScroll).isChecked,
+            wheelScrollSpeed = valueOf(R.id.seekWheelScroll, ScrollSpeed.MIN, ScrollSpeed.MAX),
+            trackpadScrollSpeed = valueOf(R.id.seekTrackpadScroll, ScrollSpeed.MIN, ScrollSpeed.MAX),
             sidebarSide = if (findViewById<RadioGroup>(R.id.sidebarSideGroup).checkedRadioButtonId == R.id.sideLeft) {
                 SidebarSide.LEFT
             } else {
@@ -108,6 +115,10 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.setting_sidebar_opacity, (settings.sidebarOpacity * 100).toInt())
         findViewById<TextView>(R.id.labelHaptic).text =
             getString(R.string.setting_haptic, (settings.hapticIntensity * 100).toInt())
+        findViewById<TextView>(R.id.labelWheelScroll).text =
+            getString(R.string.setting_wheel_scroll, settings.wheelScrollSpeed)
+        findViewById<TextView>(R.id.labelTrackpadScroll).text =
+            getString(R.string.setting_trackpad_scroll, settings.trackpadScrollSpeed)
         findViewById<TextView>(R.id.labelAutoHide).text =
             if (settings.autoHideMs == 0L) getString(R.string.setting_auto_hide_off)
             else getString(R.string.setting_auto_hide, settings.autoHideMs / 1000L)
