@@ -36,6 +36,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private lateinit var quickActions: QuickActions
     private lateinit var edgeReveal: EdgeRevealController
     private lateinit var mouseHover: MouseHoverInjector
+    private lateinit var metaKeys: MetaKeySender
     private val textBridge = PhoneTextBridge()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -69,7 +70,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         displays = DisplayTracker(this) { handler.post { runSafely("display change") { rebindDisplay(keepCursor = true) } } }
         displayActions = DisplayActions(this, gestures, handler)
         mouseHover = MouseHoverInjector(this)
-        quickActions = QuickActions(this, gestures, displayActions, mouseHover)
+        metaKeys = MetaKeySender(this)
+        quickActions = QuickActions(this, gestures, displayActions, mouseHover, metaKeys)
         edgeReveal = EdgeRevealController(handler, mouseHover, gestures)
         settings = store.load()
         store.register(this)
@@ -79,6 +81,12 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         startInForeground()
         handler.removeCallbacks(watchdog)
         handler.postDelayed(watchdog, WATCHDOG_MS)
+        metaKeys.logSystemActionsOnce()
+    }
+
+    override fun onCreateInputMethod(): android.accessibilityservice.InputMethod {
+        android.util.Log.i(MetaKeySender.TAG, "onCreateInputMethod")
+        return super.onCreateInputMethod()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

@@ -163,7 +163,17 @@ Back, Home, and Recents use `performGlobalAction` only while the cursor is on th
 - Home clicks the Home control, or launches the Home intent on that display.
 - Close clicks the close button on the focused or top window's caption, and uses `ACTION_DISMISS` when that is what the window offers.
 
-The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, or Toggle phone keyboard. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
+The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, Toggle phone keyboard, Cmd + Left (Snap), or Cmd + Down (Restore/Min). The two Cmd actions are not on the default row. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
+
+### Experimental Cmd + arrow window shortcuts
+
+One UI 8.5 DeX has **Settings → Connected devices → Samsung DeX → Cmd + arrows to move windows**. That setting maps Cmd/Meta + Left/Right/Up/Down to snap or move a window, alongside Win + Shift + arrows. Round 17 adds an experimental attempt to send those chords from an assignable trackpad button so they can be tried on the phone and glasses.
+
+The accessibility service sets `flagInputMethodEditor`. On API 33 and later that lets `AccessibilityService.getInputMethod()` return the service input method created by the default `onCreateInputMethod()`. **Cmd + Left (Snap)** sends `KEYCODE_META_LEFT` down, `KEYCODE_DPAD_LEFT` down and up with `META_META_ON | META_META_LEFT_ON`, then `KEYCODE_META_LEFT` up. **Cmd + Down (Restore/Min)** sends the same chord with `KEYCODE_DPAD_DOWN`. Each event uses `InputDevice.SOURCE_KEYBOARD` and does not set `FLAG_SOFT_KEYBOARD`. The events go through `getInputMethod()?.currentInputConnection?.sendKeyEvent(...)`.
+
+This path is experimental and still needs on-device verification. `InputConnection.sendKeyEvent` delivers the key to the focused app's input connection. It does not go through WindowManager's global key intercept, which is where a hardware keyboard shortcut is normally handled. `currentInputConnection` is also null unless an editor is active, so a press can fail when no text field is focused. After installing this build, turn the accessibility service off and on so the new input-method flag takes effect.
+
+Each press logs under `DexPointerKey`: whether `inputMethod` and `currentInputConnection` were non-null, and which key events were sent. On service connect, and again on the first press if that log has not already run, the service logs `getSystemActions()` once, with each action id and label, so One UI 8.5 can be checked for desktop or window system actions. Read the log with `adb logcat -s DexPointerKey`.
 
 Hold-and-drag uses the same path in every app, including Firefox. Each continued stroke lasts about 16 ms. Android starts a continued stroke at the previous stroke's scheduled end, so sending every finger move queues those strokes and the content falls behind. While one segment is in flight, later moves replace a single pending point. When that segment finishes, only the latest point is sent.
 
@@ -200,8 +210,8 @@ DeX Pointer is released under the MIT License. If you use, modify, or redistribu
 
 ## Project layout
 
-- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
-- `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, and edge reveal.
+- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, DeX action labels, Meta/Cmd arrow chords, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
+- `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, experimental Meta key sending, and edge reveal.
 - `app/src/test` — unit tests for the non-UI logic.
 
 ☕ Tip the dev (BTC): `1FcVzYjQbWcaxhhY8g8txG4EoUpxm8wYuu`
