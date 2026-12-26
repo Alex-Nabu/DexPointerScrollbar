@@ -26,13 +26,10 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The trackpad window stays focusable so key events cannot ANR with
-        // "Application does not have a focused window". FLAG_ALT_FOCUSABLE_IM
-        // keeps the input method on the DeX display, so its on-screen keyboard
-        // stays up while the phone trackpad is touched. The phone keyboard is
-        // enabled only when Settings asks for it and a text field is focused.
-        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        // Keep the DeX app focused so its on-screen keyboard stays up while
+        // the phone trackpad is touched. The phone keyboard is enabled only
+        // when Settings asks for it and a text field is focused.
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         setContentView(R.layout.activity_trackpad)
         EdgeToEdge.apply(this, findViewById(R.id.trackpadRoot))
@@ -98,15 +95,14 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     }
 
     private fun applyFocusPolicy(phoneInputVisible: Boolean) {
-        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         if (phoneInputVisible) {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
             phoneInput.requestFocus()
             val imm = getSystemService(InputMethodManager::class.java)
             imm.showSoftInput(phoneInput, InputMethodManager.SHOW_IMPLICIT)
         } else {
-            window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
             val imm = getSystemService(InputMethodManager::class.java)
             imm.hideSoftInputFromWindow(phoneInput.windowToken, 0)

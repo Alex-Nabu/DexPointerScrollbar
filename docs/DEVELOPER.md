@@ -163,6 +163,10 @@ A held drag stays down until the finger lifts, including a drag that lasts many 
 - Samsung edge rejection can swallow touches that start on the extreme edge. If the wheel misses drags, widen it in Settings or enable the relevant Edge touch option in Good Lock.
 - One UI 8 DeX can change resolution and rotation. The pointer follows those display changes, but a rotation in progress can briefly cancel an in-flight drag.
 
+## Known issues
+
+Opening DeX Pointer on the phone can ANR with `Input dispatching timed out` and `Application does not have a focused window`. `TrackpadActivity` sets `FLAG_NOT_FOCUSABLE` so the DeX app can keep the on-screen keyboard. A non-focusable foreground window cannot receive key events, and the input dispatcher then times out. A later change kept the trackpad focusable and used `FLAG_ALT_FOCUSABLE_IM`. That fix was reverted at the user's request so the app matches the round 9 build. The ANR can still happen on this build.
+
 ## Android 16 and One UI 8 notes
 
 - `targetSdk` is 36. Edge-to-edge is mandatory, and the setup, trackpad, and settings screens pad themselves for system bars and the display cutout.
