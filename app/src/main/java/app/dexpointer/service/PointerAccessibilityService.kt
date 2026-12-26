@@ -13,6 +13,7 @@ import android.widget.Toast
 import app.dexpointer.R
 import app.dexpointer.data.SettingsStore
 import app.dexpointer.haptics.HapticPlayer
+import app.dexpointer.logic.CursorHint
 import app.dexpointer.logic.CursorMath
 import app.dexpointer.logic.CursorPoint
 import app.dexpointer.logic.DisplayAction
@@ -69,7 +70,9 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         displayActions = DisplayActions(this, gestures, handler)
         mouseHover = MouseHoverInjector(this)
         quickActions = QuickActions(this, gestures, displayActions, mouseHover)
-        edgeReveal = EdgeRevealController(handler, mouseHover, gestures)
+        edgeReveal = EdgeRevealController(handler, mouseHover, gestures) { displayId ->
+            displayActions.expandCaption(displayId)
+        }
         settings = store.load()
         store.register(this)
         displays.start()
@@ -312,7 +315,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private fun startDrag() {
         dragging = true
         overlays.setPressed(true)
-        gestures.startDrag(cursor.x, cursor.y, targetDisplayId)
+        val packageName = gestures.packageAt(cursor.x, cursor.y, targetDisplayId)
+        gestures.startDrag(cursor.x, cursor.y, targetDisplayId, packageName)
     }
 
     private fun dragBy(dx: Float, dy: Float) {
@@ -355,8 +359,11 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private val hoverRunnable = Runnable {
         runSafely("hover") {
             if (dragging) return@runSafely
-            val interactive = gestures.isInteractiveAt(cursor.x, cursor.y, targetDisplayId)
-            overlays.setPointerKind(if (interactive) PointerKind.HAND else PointerKind.ARROW)
+            overlays.setPointerKind(
+                pointerKind(
+                    gestures.cursorHintAt(cursor.x, cursor.y, targetDisplayId, bounds.width, bounds.height),
+                ),
+            )
         }
     }
 
@@ -468,6 +475,16 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             PointerNotification.NOTIFICATION_ID,
             PointerNotification.build(this, settings.pointerVisible, targetDisplayName),
         )
+    }
+
+    private fun pointerKind(hint: CursorHint): PointerKind = when (hint) {
+        CursorHint.ARROW -> PointerKind.ARROW
+        CursorHint.HAND -> PointerKind.HAND
+        CursorHint.TEXT -> PointerKind.TEXT
+        CursorHint.RESIZE_EW -> PointerKind.RESIZE_EW
+        CursorHint.RESIZE_NS -> PointerKind.RESIZE_NS
+        CursorHint.RESIZE_NWSE -> PointerKind.RESIZE_NWSE
+        CursorHint.RESIZE_NESW -> PointerKind.RESIZE_NESW
     }
 
     private fun showActionFailed() {

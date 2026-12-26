@@ -11,7 +11,11 @@ import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import app.dexpointer.logic.ContinuedDrag
+import app.dexpointer.logic.CursorHint
+import app.dexpointer.logic.CursorHints
+import app.dexpointer.logic.DragProfile
 import app.dexpointer.logic.GestureGate
+import app.dexpointer.logic.WindowFrame
 import kotlin.math.hypot
 
 class GestureDispatcher(private val service: AccessibilityService) {
@@ -34,8 +38,56 @@ class GestureDispatcher(private val service: AccessibilityService) {
     private var scrollBoundsWidth = 1f
     private var scrollBoundsHeight = 1f
     private var rejectedInARow = 0
+    private var dragProfile = DragProfile.STANDARD
+    private var firstMoveReleased = true
+    private var pendingMoveX = 0f
+    private var pendingMoveY = 0f
+    private var hasPendingMove = false
+    private var firstMoveSent = false
 
     var onNeedsRecovery: (() -> Unit)? = null
+
+    fun packageAt(x: Float, y: Float, displayId: Int): String? {
+        return try {
+            val root = windowRoot(displayId) ?: return null
+            val leaf = deepestNodeAt(root, x.toInt(), y.toInt())
+            leaf?.packageName?.toString() ?: root.packageName?.toString()
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Package lookup failed", error)
+            null
+        }
+    }
+
+    fun cursorHintAt(x: Float, y: Float, displayId: Int, displayWidth: Float, displayHeight: Float): CursorHint {
+        return try {
+            val frames = applicationFrames(displayId)
+            val resize = CursorHints.resizeAt(x, y, frames, displayWidth, displayHeight)
+            val root = windowRoot(displayId)
+            val leaf = root?.let { deepestNodeAt(it, x.toInt(), y.toInt()) }
+            val text = leaf != null && CursorHints.isText(
+                editable = leaf.isEditable,
+                className = leaf.className?.toString(),
+                roleDescription = null,
+            )
+            val clickable = isInteractiveAt(x, y, displayId)
+            CursorHints.choose(resize, text, clickable)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Cursor hint failed", error)
+            CursorHint.ARROW
+        }
+    }
+
+    fun slowEdgeDrag(top: Boolean, displayId: Int, width: Float, height: Float, anchorX: Float) {
+        if (width < 16f || height < 16f) return
+        val x = anchorX.coerceIn(8f, width - 8f)
+        val startY = if (top) 1f else height - 2f
+        val endY = if (top) 36f.coerceAtMost(height - 8f) else (height - 36f).coerceAtLeast(8f)
+        val path = Path().apply {
+            moveTo(x, startY)
+            lineTo(x, endY)
+        }
+        dispatch(path, 320L, displayId)
+    }
 
     fun isInteractiveAt(x: Float, y: Float, displayId: Int): Boolean {
         return try {
@@ -88,20 +140,38 @@ class GestureDispatcher(private val service: AccessibilityService) {
 
     fun isDragging(): Boolean = drag.active
 
-    fun startDrag(x: Float, y: Float, displayId: Int) {
+    fun startDrag(x: Float, y: Float, displayId: Int, packageName: String? = null) {
         if (drag.active) reset("restart drag")
         recoverIfStuck()
         clearDrag()
+        dragProfile = DragProfile.forPackage(packageName)
+        firstMoveReleased = dragProfile.initialHoldMs <= DragProfile.STANDARD.initialHoldMs
+        firstMoveSent = false
+        hasPendingMove = false
+        handler.removeCallbacks(releaseFirstMove)
         dragX = x
         dragY = y
         dragDisplayId = displayId
         lastDragTime = SystemClock.uptimeMillis()
         pressDrag(x, y)
+        if (!firstMoveReleased) {
+            handler.postDelayed(releaseFirstMove, dragProfile.initialHoldMs)
+        }
     }
 
     fun dragTo(x: Float, y: Float) {
         if (!drag.active) return
+        if (!firstMoveReleased) {
+            pendingMoveX = x
+            pendingMoveY = y
+            hasPendingMove = true
+            return
+        }
         if (drag.needsRestart || dragStroke == null) {
+            if (!dragProfile.allowRepress) {
+                if (dragStroke != null) continueDrag(x, y, willContinue = true)
+                return
+            }
             pressDrag(x, y)
             return
         }
@@ -109,6 +179,11 @@ class GestureDispatcher(private val service: AccessibilityService) {
     }
 
     fun endDrag(x: Float, y: Float) {
+        handler.removeCallbacks(releaseFirstMove)
+        if (!firstMoveReleased && hasPendingMove) {
+            firstMoveReleased = true
+            hasPendingMove = false
+        }
         handler.removeCallbacks(dragKeepAlive)
         val stroke = dragStroke
         val wasActive = drag.active
@@ -132,12 +207,25 @@ class GestureDispatcher(private val service: AccessibilityService) {
     }
 
     fun holdDrag() {
-        if (!drag.active) return
+        if (!drag.active || !firstMoveReleased) return
         if (drag.needsRestart || dragStroke == null) {
+            if (!dragProfile.allowRepress) {
+                if (dragStroke != null) continueDrag(dragX, dragY, willContinue = true)
+                return
+            }
             pressDrag(dragX, dragY)
             return
         }
         continueDrag(dragX, dragY, willContinue = true)
+    }
+
+    private val releaseFirstMove = Runnable {
+        firstMoveReleased = true
+        if (!drag.active || !hasPendingMove) return@Runnable
+        val x = pendingMoveX
+        val y = pendingMoveY
+        hasPendingMove = false
+        dragTo(x, y)
     }
 
     fun scroll(x: Float, y: Float, dx: Float, dy: Float, displayId: Int, boundsWidth: Float, boundsHeight: Float) {
@@ -235,6 +323,9 @@ class GestureDispatcher(private val service: AccessibilityService) {
     fun reset(reason: String) {
         Log.w(TAG, "Resetting gesture dispatch: $reason")
         handler.removeCallbacks(dragKeepAlive)
+        handler.removeCallbacks(releaseFirstMove)
+        firstMoveReleased = true
+        hasPendingMove = false
         val strokeToLift = if (drag.active && !lifting) dragStroke else null
         val liftDisplayId = dragDisplayId
         val liftX = dragX
@@ -408,7 +499,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
         dragY = y
         lastDragTime = SystemClock.uptimeMillis()
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0, DRAG_PRESS_MS, true)
+        val stroke = GestureDescription.StrokeDescription(path, 0, dragProfile.initialHoldMs.coerceAtLeast(1L), true)
         dragStroke = stroke
         dragToken = dispatchStroke(stroke, dragDisplayId, DRAG_TIMEOUT_MS)
         if (!lastAccepted) {
@@ -436,7 +527,9 @@ class GestureDispatcher(private val service: AccessibilityService) {
                 if (x != dragX || y != dragY) lineTo(x, y)
             }
             val now = SystemClock.uptimeMillis()
-            val duration = (now - lastDragTime).coerceIn(DRAG_PRESS_MS, DRAG_SEGMENT_MS)
+            val cap = if (!firstMoveSent) dragProfile.firstMoveMs else dragProfile.segmentMs
+            firstMoveSent = true
+            val duration = (now - lastDragTime).coerceIn(dragProfile.initialHoldMs.coerceAtMost(cap), cap)
             lastDragTime = now
             dragX = x
             dragY = y
@@ -454,7 +547,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
         } catch (error: RuntimeException) {
             Log.w(TAG, "Drag move failed", error)
             drag.continuationFailed()
-            clearDrag()
+            if (dragProfile.allowRepress) clearDrag()
         }
     }
 
@@ -505,6 +598,27 @@ class GestureDispatcher(private val service: AccessibilityService) {
         } catch (error: RuntimeException) {
             Log.w(TAG, "Long click failed", error)
             false
+        }
+    }
+
+    private fun applicationFrames(displayId: Int): List<WindowFrame> {
+        val windows: List<AccessibilityWindowInfo> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            service.windowsOnAllDisplays.get(displayId).orEmpty()
+        } else {
+            service.windows.orEmpty()
+        }
+        return windows.mapNotNull { window ->
+            if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
+            val bounds = Rect()
+            window.getBoundsInScreen(bounds)
+            if (bounds.isEmpty) return@mapNotNull null
+            WindowFrame(
+                left = bounds.left.toFloat(),
+                top = bounds.top.toFloat(),
+                right = bounds.right.toFloat(),
+                bottom = bounds.bottom.toFloat(),
+                focused = window.isFocused || window.isActive,
+            )
         }
     }
 

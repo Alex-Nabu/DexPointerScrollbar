@@ -141,6 +141,7 @@ class SettingsActivity : AppCompatActivity() {
             QuickAction.SELECT_ALL -> R.string.action_select_all
             QuickAction.LOCK_SCREEN -> R.string.action_lock_screen
             QuickAction.TOGGLE_PHONE_KEYBOARD -> R.string.action_toggle_phone_keyboard
+            QuickAction.SHOW_WINDOW_BAR -> R.string.action_show_window_bar
         },
     )
 

@@ -11,6 +11,11 @@ import app.dexpointer.logic.PointerSettings
 enum class PointerKind {
     ARROW,
     HAND,
+    TEXT,
+    RESIZE_EW,
+    RESIZE_NS,
+    RESIZE_NWSE,
+    RESIZE_NESW,
 }
 
 /**
@@ -75,22 +80,34 @@ class CursorView(context: Context) : View(context) {
     fun pointerKind(): PointerKind = kind
 
     fun hotspotXFraction(): Float = when {
+        kind.isCentered() -> DOT_HOTSPOT
         style == CursorStyle.DOT -> DOT_HOTSPOT
         kind == PointerKind.HAND -> HAND_HOTSPOT_X
         else -> ARROW_HOTSPOT_X
     }
 
     fun hotspotYFraction(): Float = when {
+        kind.isCentered() -> DOT_HOTSPOT
         style == CursorStyle.DOT -> DOT_HOTSPOT
         kind == PointerKind.HAND -> HAND_HOTSPOT_Y
         else -> ARROW_HOTSPOT_Y
+    }
+
+    private fun PointerKind.isCentered(): Boolean {
+        return this == PointerKind.TEXT ||
+            this == PointerKind.RESIZE_EW ||
+            this == PointerKind.RESIZE_NS ||
+            this == PointerKind.RESIZE_NWSE ||
+            this == PointerKind.RESIZE_NESW
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat().coerceAtLeast(1f)
         val h = height.toFloat().coerceAtLeast(1f)
         stroke.strokeWidth = (w * 0.08f).coerceIn(1.8f, 4.2f)
-        if (style == CursorStyle.DOT) {
+        if (kind == PointerKind.TEXT || kind.name.startsWith("RESIZE")) {
+            drawHint(canvas, w, h)
+        } else if (style == CursorStyle.DOT) {
             drawDot(canvas, w, h)
         } else if (kind == PointerKind.HAND) {
             path.reset()
@@ -152,6 +169,63 @@ class CursorView(context: Context) : View(context) {
         path.lineTo(w * 0.34f, h * 0.16f)
         path.cubicTo(w * 0.34f, h * 0.08f, w * 0.46f, h * 0.08f, w * 0.46f, h * 0.06f)
         path.close()
+    }
+
+    private fun drawHint(canvas: Canvas, w: Float, h: Float) {
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val reach = w * if (style == CursorStyle.DOT) 0.34f else 0.40f
+        stroke.strokeWidth = (w * 0.09f).coerceIn(2f, 4.6f)
+        when (kind) {
+            PointerKind.TEXT -> {
+                drawBeam(canvas, cx, cy - reach, cx, cy + reach)
+                drawBeam(canvas, cx - reach * 0.45f, cy - reach, cx + reach * 0.45f, cy - reach)
+                drawBeam(canvas, cx - reach * 0.45f, cy + reach, cx + reach * 0.45f, cy + reach)
+            }
+            PointerKind.RESIZE_EW -> drawDoubleArrow(canvas, cx - reach, cy, cx + reach, cy)
+            PointerKind.RESIZE_NS -> drawDoubleArrow(canvas, cx, cy - reach, cx, cy + reach)
+            PointerKind.RESIZE_NWSE -> drawDoubleArrow(canvas, cx - reach, cy - reach, cx + reach, cy + reach)
+            PointerKind.RESIZE_NESW -> drawDoubleArrow(canvas, cx + reach, cy - reach, cx - reach, cy + reach)
+            else -> Unit
+        }
+        if (style == CursorStyle.DOT) {
+            canvas.drawCircle(cx, cy, w * 0.08f, fill)
+        }
+    }
+
+    private fun drawDoubleArrow(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) {
+        drawBeam(canvas, x1, y1, x2, y2)
+        val dx = x2 - x1
+        val dy = y2 - y1
+        val len = kotlin.math.hypot(dx, dy).coerceAtLeast(1f)
+        val ux = dx / len
+        val uy = dy / len
+        val head = len * 0.28f
+        drawArrowHeadAt(canvas, x1, y1, -ux, -uy, head)
+        drawArrowHeadAt(canvas, x2, y2, ux, uy, head)
+    }
+
+    private fun drawArrowHeadAt(canvas: Canvas, x: Float, y: Float, ux: Float, uy: Float, head: Float) {
+        val px = -uy
+        val py = ux
+        path.reset()
+        path.moveTo(x, y)
+        path.lineTo(x - ux * head + px * head * 0.55f, y - uy * head + py * head * 0.55f)
+        path.lineTo(x - ux * head - px * head * 0.55f, y - uy * head - py * head * 0.55f)
+        path.close()
+        canvas.drawPath(path, fill)
+        canvas.drawPath(path, stroke)
+    }
+
+    private fun drawBeam(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) {
+        canvas.drawLine(x1, y1, x2, y2, stroke)
+        val inner = stroke.strokeWidth
+        stroke.strokeWidth = (inner * 0.45f).coerceAtLeast(1.2f)
+        val previous = stroke.color
+        stroke.color = fill.color
+        canvas.drawLine(x1, y1, x2, y2, stroke)
+        stroke.color = previous
+        stroke.strokeWidth = inner
     }
 
     private fun contrastingOutline(color: Int): Int {

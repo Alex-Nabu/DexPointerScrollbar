@@ -21,6 +21,7 @@ enum class QuickAction {
     SELECT_ALL,
     LOCK_SCREEN,
     TOGGLE_PHONE_KEYBOARD,
+    SHOW_WINDOW_BAR,
     ;
 
     fun shortLabel(): String = when (this) {
@@ -39,6 +40,7 @@ enum class QuickAction {
         SELECT_ALL -> "All"
         LOCK_SCREEN -> "Lock"
         TOGGLE_PHONE_KEYBOARD -> "Keys"
+        SHOW_WINDOW_BAR -> "Bar"
     }
 
     companion object {

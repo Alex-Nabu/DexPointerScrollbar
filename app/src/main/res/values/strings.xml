@@ -44,6 +44,7 @@
     <string name="action_select_all">Select all</string>
     <string name="action_lock_screen">Lock screen</string>
     <string name="action_toggle_phone_keyboard">Toggle phone keyboard</string>
+    <string name="action_show_window_bar">Show window bar</string>
     <string name="setting_drag_hold">Drag starts after %1$d ms</string>
     <string name="setting_right_click_hold">Right click after %1$d ms</string>
     <string name="open_accessibility">Open accessibility settings</string>

@@ -1,6 +1,7 @@
 package app.dexpointer.logic
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class QuickActionTest {
@@ -11,6 +12,7 @@ class QuickActionTest {
             QuickAction.DEFAULT_SLOTS,
         )
         assertEquals(QuickAction.DEFAULT_SLOTS, PointerSettings().buttonSlots)
+        assertFalse(QuickAction.DEFAULT_SLOTS.contains(QuickAction.SHOW_WINDOW_BAR))
     }
 
     @Test

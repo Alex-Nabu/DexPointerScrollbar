@@ -67,6 +67,7 @@ class QuickActions(
                     togglePhoneKeyboard()
                     true
                 }
+                QuickAction.SHOW_WINDOW_BAR -> displayActions.showWindowBar(displayId, displayWidth, displayHeight)
             }
         } catch (error: RuntimeException) {
             Log.w(TAG, "Quick action $action failed on display $displayId", error)

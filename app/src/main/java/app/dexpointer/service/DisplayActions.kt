@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import app.dexpointer.logic.DisplayAction
 import app.dexpointer.logic.DisplayActionLabels
+import app.dexpointer.logic.WindowBar
 
 /**
  * Sends Back, Home, Recents, Close, and Apps to the display the cursor is on.
@@ -137,6 +138,107 @@ class DisplayActions(
             current = current.parent
         }
         return false
+    }
+
+    /**
+     * Shows the caption by toggling maximize/restore, or by opening the caption
+     * menu when that control is in the tree. A normal app cannot inject the
+     * mouse hover that One UI uses to reveal a hidden maximized caption.
+     */
+    fun showWindowBar(displayId: Int, displayWidth: Float, displayHeight: Float): Boolean {
+        return try {
+            val windows = windowsOn(displayId)
+                .filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+                .sortedByDescending { window ->
+                    window.type == AccessibilityWindowInfo.TYPE_WINDOW_CONTROL ||
+                        window.type == AccessibilityWindowInfo.TYPE_SYSTEM
+                }
+            val focused = windows.firstOrNull { it.isFocused || it.isActive }
+            val bounds = Rect()
+            focused?.getBoundsInScreen(bounds)
+            val maximized = focused == null || WindowBar.windowLooksMaximized(
+                bounds.width().toFloat(),
+                bounds.height().toFloat(),
+                displayWidth,
+                displayHeight,
+            )
+            val restore = findCaption(windows, WindowBar::isRestore)
+            val maximize = findCaption(windows, WindowBar::isMaximize)
+            val menu = findCaption(windows, WindowBar::isCaptionMenu)
+            val chosen = when {
+                maximized && restore != null -> restore
+                !maximized && maximize != null -> maximize
+                restore != null -> restore
+                maximize != null -> maximize
+                menu != null -> menu
+                else -> findCaption(windows) { text, description, viewId ->
+                    WindowBar.isCaptionChrome(text, description, viewId)
+                }
+            } ?: return false
+            click(chosen, displayId)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Show window bar failed on display $displayId", error)
+            gestures.reset("window bar")
+            false
+        }
+    }
+
+    fun expandCaption(displayId: Int): Boolean {
+        return try {
+            val windows = windowsOn(displayId)
+            val caption = findCaption(windows) { text, description, viewId ->
+                WindowBar.isCaptionChrome(text, description, viewId)
+            } ?: return false
+            if (caption.performAction(AccessibilityNodeInfo.ACTION_EXPAND)) return true
+            caption.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Caption expand failed on display $displayId", error)
+            false
+        }
+    }
+
+    private fun findCaption(
+        windows: List<AccessibilityWindowInfo>,
+        match: (String?, String?, String?) -> Boolean,
+    ): AccessibilityNodeInfo? {
+        val ordered = windows.sortedByDescending { window ->
+            window.type == AccessibilityWindowInfo.TYPE_WINDOW_CONTROL ||
+                window.type == AccessibilityWindowInfo.TYPE_SYSTEM
+        }
+        for (window in ordered) {
+            val root = window.root ?: continue
+            val hit = findCaptionNode(root, match, depth = 0)
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    private fun findCaptionNode(
+        node: AccessibilityNodeInfo,
+        match: (String?, String?, String?) -> Boolean,
+        depth: Int,
+    ): AccessibilityNodeInfo? {
+        if (depth > 24) return null
+        if (match(node.text?.toString(), node.contentDescription?.toString(), node.viewIdResourceName)) {
+            if (node.isClickable || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
+                return node
+            }
+            var parent = node.parent
+            var hops = 0
+            while (parent != null && hops < 4) {
+                if (parent.isClickable || parent.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
+                    return parent
+                }
+                parent = parent.parent
+                hops++
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = findCaptionNode(child, match, depth + 1)
+            if (found != null) return found
+        }
+        return null
     }
 
     private fun clickSystemControl(action: DisplayAction, displayId: Int, displayHeight: Int): Boolean {

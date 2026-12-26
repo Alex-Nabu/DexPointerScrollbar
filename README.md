@@ -103,13 +103,15 @@ When the cursor parks on the top or bottom edge of a DeX display, DeX Pointer do
 
 1. The cursor overlay is a full-display window with `FLAG_NOT_TOUCHABLE`, so it does not own the edge strip.
 2. It tries to inject a mouse hover at `y = 0` or at the bottom edge. That call is not part of the public SDK and needs the signature permission `INJECT_EVENTS`, so it fails on a normal install.
-3. If hover injection is unavailable, it sends a short swipe inward from that edge on the same display, using `GestureDescription.setDisplayId`. On AOSP desktop mode, a top-edge swipe shows the transient status bar, and a maximized window shows its caption while that status bar is visible. A bottom-edge swipe is the touch equivalent of unstashing the taskbar.
+3. If hover injection is unavailable, it looks for a caption node and tries `ACTION_EXPAND`, then sends a slow inward drag and a short tap at the edge.
+
+On One UI 8 those touch fallbacks do not reveal a maximized caption. The caption follows a real mouse hover at the top edge, and this app cannot inject `SOURCE_MOUSE` events without `INJECT_EVENTS`. Assign **Show window bar** to a trackpad button in Settings when you need the caption. That action clicks the window's Restore or Maximize control, or the caption menu, when the accessibility tree exposes it. Toggling a maximized window back to a normal window leaves the caption visible. It is not one of the default buttons. The default row stays Close, Home, Back, Recents.
 
 Limits:
 
-- The fallback is a touch swipe, not a hover. Samsung can ignore it, delay it, or treat a top swipe as the notification shade.
-- The swipe can also reach the app under the edge if the system does not consume it.
-- True immersive fullscreen is outside this path. The reveal is aimed at maximized windows whose caption auto-hides.
+- Automatic top-edge reveal needs a mouse hover that a normal install cannot send.
+- Show window bar works only when the caption control is present in the accessibility tree. A fully hidden caption may expose no node, and the action then fails with a short toast.
+- True immersive fullscreen is outside this path.
 - This has to be confirmed on the phone. The build machine has no DeX display.
 
 ### Keyboard on DeX
@@ -127,7 +129,11 @@ Back, Home, and Recents use `performGlobalAction` only while the cursor is on th
 - Home clicks the Home control, or launches the Home intent on that display.
 - Close clicks the close button on the focused or top window's caption, and uses `ACTION_DISMISS` when that is what the window offers.
 
-The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, or Toggle phone keyboard. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
+The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, Toggle phone keyboard, or Show window bar. Show window bar is optional and is not in the default row. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
+
+Hold-and-drag in Firefox (`org.mozilla.firefox`) uses a separate timing. GeckoView treats a touch drag differently from most apps: a very short press can be lost, and a new pointer-down in the middle of the stroke can open the long-press menu and cancel the drag. Firefox gets a 160 ms still hold before the first move, a slower first move, and no mid-stroke re-press. That hold stays under the usual long-press threshold. Other apps keep the normal drag timing.
+
+The overlay cursor changes shape from the accessibility tree. Near the edge or corner of a freeform window it shows a resize cursor. Over an editable text field it shows an I-beam. Over a clickable item it shows the hand. A maximized window that fills the display does not get resize cursors on the screen edge.
 
 A held drag stays down until the finger lifts, including a drag that lasts many seconds. Round 5 treated a cancelled continued stroke as the end of the drag, and the next move then had no stroke to continue. A cancelled segment now restarts the pointer-down instead of ending the drag. The click-recovery timeout and the display recheck do not reset dispatch while a drag is held. After the finger lifts, a gesture that never reports back is still timed out so a stuck click cannot block later taps. A watchdog rebuilds the overlay if the display or overlay is gone or gestures keep getting rejected.
 

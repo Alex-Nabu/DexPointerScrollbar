@@ -24,6 +24,7 @@ class EdgeRevealController(
     private val handler: Handler,
     private val injector: MouseHoverInjector,
     private val gestures: GestureDispatcher,
+    private val expandCaption: (Int) -> Boolean = { false },
 ) {
     private val tracker = EdgeRevealTracker()
     private var hoverEdge: ScreenEdge? = null
@@ -99,7 +100,11 @@ class EdgeRevealController(
             Log.i(TAG, "Injected mouse hover at $edge on display $displayId")
             return
         }
-        gestures.edgeSwipe(
+        if (expandCaption(displayId)) {
+            Log.i(TAG, "Expanded a caption node at $edge on display $displayId")
+            return
+        }
+        gestures.slowEdgeDrag(
             top = edge == ScreenEdge.TOP,
             displayId = displayId,
             width = bounds.width,
@@ -108,7 +113,7 @@ class EdgeRevealController(
         )
         Log.i(
             TAG,
-            "Mouse hover unavailable (${injector.lastFailure}); edge swipe at $edge on display $displayId",
+            "Mouse hover unavailable (${injector.lastFailure}); slow edge drag at $edge on display $displayId",
         )
     }
 
