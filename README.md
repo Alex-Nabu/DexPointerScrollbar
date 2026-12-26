@@ -170,6 +170,10 @@ A held drag stays down until the finger lifts, including a drag that lasts many 
 - Scroll haptics use `VibrationEffect` composition primitives. The Galaxy S23+ supports `PRIMITIVE_TICK` and `PRIMITIVE_LOW_TICK`. The app checks support first and falls back to a short one-shot vibration. The API 36 SDK used for this build does not include a later `VibrationEffect.Builder` fallback wrapper, so unsupported primitives are avoided by the support check.
 - This project was compiled against API 36. The build machine had no emulator or attached S23+, so on-device DeX, haptic, and overlay checks still need to be run on the phone.
 
+## License
+
+DeX Pointer is released under the MIT License. If you use, modify, or redistribute it, please credit the original developer by linking to https://github.com/Alex-Nabu.
+
 ## Project layout
 
 - `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
