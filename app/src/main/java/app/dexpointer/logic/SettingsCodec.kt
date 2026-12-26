@@ -28,6 +28,7 @@ object SettingsCodec {
     const val KEY_MOTION_TRAIL = "motion_trail"
     const val KEY_PHONE_KEYBOARD = "phone_keyboard"
     const val KEY_SHOW_WINDOW_BAR_AT_TOP_EDGE = "show_window_bar_at_top_edge"
+    const val KEY_WINDOW_BAR_METHOD = "window_bar_method"
     const val KEY_BUTTON_SLOT_0 = "button_slot_0"
     const val KEY_BUTTON_SLOT_1 = "button_slot_1"
     const val KEY_BUTTON_SLOT_2 = "button_slot_2"
@@ -59,6 +60,7 @@ object SettingsCodec {
             KEY_MOTION_TRAIL to clean.motionTrail.toString(),
             KEY_PHONE_KEYBOARD to clean.phoneKeyboard.toString(),
             KEY_SHOW_WINDOW_BAR_AT_TOP_EDGE to clean.showWindowBarAtTopEdge.toString(),
+            KEY_WINDOW_BAR_METHOD to clean.windowBarMethod.name,
             KEY_BUTTON_SLOT_0 to clean.buttonSlots[0].name,
             KEY_BUTTON_SLOT_1 to clean.buttonSlots[1].name,
             KEY_BUTTON_SLOT_2 to clean.buttonSlots[2].name,
@@ -92,6 +94,7 @@ object SettingsCodec {
             motionTrail = values[KEY_MOTION_TRAIL].toBooleanOr(defaults.motionTrail),
             phoneKeyboard = values[KEY_PHONE_KEYBOARD].toBooleanOr(defaults.phoneKeyboard),
             showWindowBarAtTopEdge = values[KEY_SHOW_WINDOW_BAR_AT_TOP_EDGE].toBooleanOr(defaults.showWindowBarAtTopEdge),
+            windowBarMethod = WindowBarMethod.parse(values[KEY_WINDOW_BAR_METHOD]),
             buttonSlots = listOf(
                 QuickAction.parse(values[KEY_BUTTON_SLOT_0], QuickAction.DEFAULT_SLOTS[0]),
                 QuickAction.parse(values[KEY_BUTTON_SLOT_1], QuickAction.DEFAULT_SLOTS[1]),

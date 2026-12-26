@@ -16,6 +16,7 @@ import app.dexpointer.logic.QuickAction
 import app.dexpointer.logic.ScrollSpeed
 import app.dexpointer.logic.SidebarSide
 import app.dexpointer.logic.TouchpadGestureRecognizer
+import app.dexpointer.logic.WindowBarMethod
 import com.google.android.material.materialswitch.MaterialSwitch
 
 class SettingsActivity : AppCompatActivity() {
@@ -79,6 +80,7 @@ class SettingsActivity : AppCompatActivity() {
         val colorIndex = PointerSettings.CURSOR_COLORS.indexOf(settings.cursorColor).coerceAtLeast(0)
         seek(R.id.seekColor, colorIndex)
         bindSlots(settings)
+        bindWindowBarMethod(settings)
         updateLabels(settings)
         bindingUi = false
 
@@ -103,6 +105,12 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<RadioGroup>(R.id.sidebarSideGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.pointerStyleGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.displayGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        findViewById<Spinner>(R.id.windowBarMethod).onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, rowId: Long) {
+                saveFromUi()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
         slotIds().forEach { id ->
             findViewById<Spinner>(id).onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, rowId: Long) {
@@ -122,6 +130,18 @@ class SettingsActivity : AppCompatActivity() {
             }
             spinner.setSelection(QuickAction.entries.indexOf(settings.buttonSlots[index]).coerceAtLeast(0))
         }
+    }
+
+    private fun bindWindowBarMethod(settings: PointerSettings) {
+        val spinner = findViewById<Spinner>(R.id.windowBarMethod)
+        if (spinner.adapter == null) {
+            spinner.adapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_spinner_dropdown_item,
+                WindowBarMethod.entries.map { it.pickerLabel() },
+            )
+        }
+        spinner.setSelection(WindowBarMethod.entries.indexOf(settings.windowBarMethod).coerceAtLeast(0))
     }
 
     private fun slotIds(): IntArray = intArrayOf(R.id.slot0Action, R.id.slot1Action, R.id.slot2Action, R.id.slot3Action)
@@ -173,6 +193,10 @@ class SettingsActivity : AppCompatActivity() {
             motionTrail = findViewById<MaterialSwitch>(R.id.switchMotionTrail).isChecked,
             phoneKeyboard = findViewById<MaterialSwitch>(R.id.switchPhoneKeyboard).isChecked,
             showWindowBarAtTopEdge = findViewById<MaterialSwitch>(R.id.switchShowWindowBarAtTopEdge).isChecked,
+            windowBarMethod = WindowBarMethod.entries[
+                findViewById<Spinner>(R.id.windowBarMethod).selectedItemPosition
+                    .coerceIn(0, WindowBarMethod.entries.lastIndex)
+            ],
             cursorStyle = if (findViewById<RadioGroup>(R.id.pointerStyleGroup).checkedRadioButtonId == R.id.styleDot) {
                 CursorStyle.DOT
             } else {

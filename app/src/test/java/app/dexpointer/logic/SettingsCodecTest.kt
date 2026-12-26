@@ -17,6 +17,7 @@ class SettingsCodecTest {
         assertFalse(defaults.motionTrail)
         assertFalse(defaults.phoneKeyboard)
         assertFalse(defaults.showWindowBarAtTopEdge)
+        assertEquals(WindowBarMethod.A, defaults.windowBarMethod)
         assertTrue(defaults.hapticsEnabled)
         assertTrue(defaults.invertedScroll)
     }
@@ -59,6 +60,7 @@ class SettingsCodecTest {
             motionTrail = true,
             phoneKeyboard = true,
             showWindowBarAtTopEdge = true,
+            windowBarMethod = WindowBarMethod.E,
             buttonSlots = listOf(
                 QuickAction.ZOOM_OUT,
                 QuickAction.NOTIFICATIONS,

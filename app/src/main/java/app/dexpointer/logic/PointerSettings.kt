@@ -34,6 +34,7 @@ data class PointerSettings(
     val motionTrail: Boolean = false,
     val phoneKeyboard: Boolean = false,
     val showWindowBarAtTopEdge: Boolean = false,
+    val windowBarMethod: WindowBarMethod = WindowBarMethod.DEFAULT,
     val buttonSlots: List<QuickAction> = QuickAction.DEFAULT_SLOTS,
 ) {
     fun sanitized(): PointerSettings = copy(

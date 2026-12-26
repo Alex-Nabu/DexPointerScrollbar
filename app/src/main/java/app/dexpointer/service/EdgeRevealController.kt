@@ -8,6 +8,7 @@ import app.dexpointer.logic.CursorPoint
 import app.dexpointer.logic.DisplayBounds
 import app.dexpointer.logic.EdgeRevealTracker
 import app.dexpointer.logic.ScreenEdge
+import app.dexpointer.logic.WindowBarMethod
 
 /**
  * Reveals a hidden DeX taskbar when the overlay cursor parks on the bottom edge.
@@ -22,6 +23,7 @@ class EdgeRevealController(
     private val gestures: GestureDispatcher,
     private val topEdgeEnabled: () -> Boolean,
     private val windowFillsDisplay: (displayId: Int, width: Float, height: Float) -> Boolean,
+    private val windowBarMethod: () -> WindowBarMethod,
 ) {
     private val tracker = EdgeRevealTracker()
     private var hoverEdge: ScreenEdge? = null
@@ -84,15 +86,21 @@ class EdgeRevealController(
         }
         if (edge == null) return
         if (edge == ScreenEdge.TOP) {
-            revealTop(bounds, displayId)
+            revealTop(cursor, bounds, displayId)
             return
         }
         reveal(cursor, bounds, displayId)
     }
 
-    private fun revealTop(bounds: DisplayBounds, displayId: Int) {
+    private fun revealTop(cursor: CursorPoint, bounds: DisplayBounds, displayId: Int) {
         if (!windowFillsDisplay(displayId, bounds.width, bounds.height)) return
-        gestures.showWindowBarSwipe(displayId, bounds.width, bounds.height)
+        gestures.showWindowBarSwipe(
+            displayId,
+            bounds.width,
+            bounds.height,
+            cursor.x,
+            windowBarMethod(),
+        )
     }
 
     private fun reveal(cursor: CursorPoint, bounds: DisplayBounds, displayId: Int) {

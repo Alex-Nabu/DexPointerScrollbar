@@ -81,6 +81,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             windowFillsDisplay = { displayId, width, height ->
                 focusedWindowFillsDisplay(displayId, width, height)
             },
+            windowBarMethod = { settings.windowBarMethod },
         )
         settings = store.load()
         store.register(this)
@@ -200,6 +201,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
                 displayWidth = bounds.width,
                 displayHeight = bounds.height,
                 togglePhoneKeyboard = { togglePhoneKeyboard() },
+                windowBarMethod = settings.windowBarMethod,
             )
             if (!delivered) showActionFailed()
             delivered

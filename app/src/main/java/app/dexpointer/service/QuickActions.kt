@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import app.dexpointer.logic.DisplayAction
 import app.dexpointer.logic.QuickAction
+import app.dexpointer.logic.WindowBarMethod
 import java.util.concurrent.Executors
 
 /**
@@ -37,6 +38,7 @@ class QuickActions(
         displayWidth: Float,
         displayHeight: Float,
         togglePhoneKeyboard: () -> Unit,
+        windowBarMethod: WindowBarMethod,
     ): Boolean {
         return try {
             when (action) {
@@ -71,6 +73,8 @@ class QuickActions(
                     displayId,
                     displayWidth,
                     displayHeight,
+                    cursorX,
+                    windowBarMethod,
                 )
             }
         } catch (error: RuntimeException) {
