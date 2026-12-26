@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DeX Pointer</string>
+    <string name="accessibility_summary">Draws a mouse pointer and turns the phone into a DeX-style touchpad.</string>
+    <string name="accessibility_description">DeX Pointer uses accessibility access to draw a cursor on the phone or a Samsung DeX display and to tap, drag, and scroll at that cursor. It does not send screen content off the device. Window content is read only to deliver a right click on the item under the cursor.</string>
+    <string name="notification_channel">Pointer controls</string>
+    <string name="notification_channel_desc">Show or hide the DeX Pointer cursor</string>
+    <string name="notification_text">Pointer on %1$s</string>
+    <string name="hide_pointer">Hide pointer</string>
+    <string name="show_pointer">Show pointer</string>
+    <string name="open_trackpad">Trackpad</string>
+    <string name="pointer_on">Pointer visible</string>
+    <string name="pointer_off">Pointer hidden</string>
+    <string name="status_service_off">Accessibility service is off. Turn on DeX Pointer to show the cursor.</string>
+    <string name="status_service_on">Accessibility service is on.</string>
+    <string name="status_service_on_display">Pointer is active on %1$s.</string>
+    <string name="restricted_settings_hint">If this app was installed from an APK, Android may grey out the accessibility switch. Open App info, tap the menu, choose Allow restricted settings, then enable DeX Pointer.</string>
+    <string name="onboarding_title">Set up DeX Pointer</string>
+    <string name="onboarding_body">DeX Pointer turns this phone into a mouse for the phone screen or a Samsung DeX display. Enable the accessibility service, then open the trackpad. The scroll wheel starts on the right edge and can be moved to the left in Settings.</string>
+    <string name="gesture_help">Tap to left-click. Double-tap to double-click. Hold still to right-click. Hold, then drag to click-and-drag. Two-finger drag scrolls. Two-finger tap also right-clicks. Two-finger pinch zooms. Three-finger tap goes Back. Three-finger swipe up opens Recents, down goes Home, and left or right switches apps. Four-finger tap opens Apps. The side wheel scrolls and does nothing when tapped.</string>
+    <string name="open_accessibility">Open accessibility settings</string>
+    <string name="open_app_info">Open app info</string>
+    <string name="open_settings">Settings</string>
+    <string name="trackpad_status">Controlling %1$s</string>
+    <string name="btn_back">Back</string>
+    <string name="btn_home">Home</string>
+    <string name="btn_recents">Recents</string>
+    <string name="btn_notifications">Notifications</string>
+    <string name="setting_cursor_size">Cursor size: %1$d dp</string>
+    <string name="setting_speed">Cursor speed: %1$.2f</string>
+    <string name="setting_accel">Acceleration: %1$.2f</string>
+    <string name="setting_sidebar_width">Scroll wheel width: %1$d dp</string>
+    <string name="setting_sidebar_opacity">Scroll wheel opacity: %1$d%%</string>
+    <string name="setting_haptic">Haptic strength: %1$d%%</string>
+    <string name="setting_auto_hide">Auto-hide after %1$d s</string>
+    <string name="setting_auto_hide_off">Auto-hide: off</string>
+    <string name="setting_haptics">Haptic feedback</string>
+    <string name="setting_natural_scroll">Natural two-finger scroll</string>
+    <string name="setting_sidebar_side">Scroll wheel side</string>
+    <string name="side_left">Left</string>
+    <string name="side_right">Right</string>
+    <string name="setting_display">Pointer display</string>
+    <string name="display_auto">Automatic (DeX display when connected)</string>
+    <string name="display_phone">Phone screen</string>
+    <string name="display_external">External display</string>
+    <string name="setting_color">Cursor color</string>
+</resources>

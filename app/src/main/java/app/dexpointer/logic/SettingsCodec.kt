@@ -1,0 +1,73 @@
+package app.dexpointer.logic
+
+/**
+ * Encodes [PointerSettings] as a flat string map so persistence and unit tests
+ * share the same validation rules.
+ */
+object SettingsCodec {
+    const val KEY_CURSOR_SIZE = "cursor_size_dp"
+    const val KEY_CURSOR_COLOR = "cursor_color"
+    const val KEY_CURSOR_SPEED = "cursor_speed"
+    const val KEY_CURSOR_ACCEL = "cursor_acceleration"
+    const val KEY_SIDEBAR_SIDE = "sidebar_side"
+    const val KEY_SIDEBAR_WIDTH = "sidebar_width_dp"
+    const val KEY_SIDEBAR_OPACITY = "sidebar_opacity"
+    const val KEY_HAPTICS = "haptics_enabled"
+    const val KEY_HAPTIC_INTENSITY = "haptic_intensity"
+    const val KEY_AUTO_HIDE = "auto_hide_ms"
+    const val KEY_POINTER_VISIBLE = "pointer_visible"
+    const val KEY_DISPLAY_PREF = "display_preference"
+    const val KEY_NATURAL_SCROLL = "natural_scroll"
+
+    fun encode(settings: PointerSettings): Map<String, String> {
+        val clean = settings.sanitized()
+        return mapOf(
+            KEY_CURSOR_SIZE to clean.cursorSizeDp.toString(),
+            KEY_CURSOR_COLOR to clean.cursorColor.toString(),
+            KEY_CURSOR_SPEED to clean.cursorSpeed.toString(),
+            KEY_CURSOR_ACCEL to clean.cursorAcceleration.toString(),
+            KEY_SIDEBAR_SIDE to clean.sidebarSide.name,
+            KEY_SIDEBAR_WIDTH to clean.sidebarWidthDp.toString(),
+            KEY_SIDEBAR_OPACITY to clean.sidebarOpacity.toString(),
+            KEY_HAPTICS to clean.hapticsEnabled.toString(),
+            KEY_HAPTIC_INTENSITY to clean.hapticIntensity.toString(),
+            KEY_AUTO_HIDE to clean.autoHideMs.toString(),
+            KEY_POINTER_VISIBLE to clean.pointerVisible.toString(),
+            KEY_DISPLAY_PREF to clean.displayPreference.name,
+            KEY_NATURAL_SCROLL to clean.naturalScroll.toString(),
+        )
+    }
+
+    fun decode(values: Map<String, String?>): PointerSettings {
+        val defaults = PointerSettings()
+        return PointerSettings(
+            cursorSizeDp = values[KEY_CURSOR_SIZE].toFloatOr(defaults.cursorSizeDp),
+            cursorColor = values[KEY_CURSOR_COLOR].toIntOr(defaults.cursorColor),
+            cursorSpeed = values[KEY_CURSOR_SPEED].toFloatOr(defaults.cursorSpeed),
+            cursorAcceleration = values[KEY_CURSOR_ACCEL].toFloatOr(defaults.cursorAcceleration),
+            sidebarSide = values[KEY_SIDEBAR_SIDE].toEnumOr(defaults.sidebarSide),
+            sidebarWidthDp = values[KEY_SIDEBAR_WIDTH].toFloatOr(defaults.sidebarWidthDp),
+            sidebarOpacity = values[KEY_SIDEBAR_OPACITY].toFloatOr(defaults.sidebarOpacity),
+            hapticsEnabled = values[KEY_HAPTICS].toBooleanOr(defaults.hapticsEnabled),
+            hapticIntensity = values[KEY_HAPTIC_INTENSITY].toFloatOr(defaults.hapticIntensity),
+            autoHideMs = values[KEY_AUTO_HIDE].toLongOr(defaults.autoHideMs),
+            pointerVisible = values[KEY_POINTER_VISIBLE].toBooleanOr(defaults.pointerVisible),
+            displayPreference = values[KEY_DISPLAY_PREF].toEnumOr(defaults.displayPreference),
+            naturalScroll = values[KEY_NATURAL_SCROLL].toBooleanOr(defaults.naturalScroll),
+        ).sanitized()
+    }
+
+    private fun String?.toFloatOr(fallback: Float): Float = this?.toFloatOrNull() ?: fallback
+    private fun String?.toIntOr(fallback: Int): Int = this?.toIntOrNull() ?: fallback
+    private fun String?.toLongOr(fallback: Long): Long = this?.toLongOrNull() ?: fallback
+    private fun String?.toBooleanOr(fallback: Boolean): Boolean = when (this) {
+        "true" -> true
+        "false" -> false
+        else -> fallback
+    }
+
+    private inline fun <reified T : Enum<T>> String?.toEnumOr(fallback: T): T {
+        if (this == null) return fallback
+        return enumValues<T>().firstOrNull { it.name == this } ?: fallback
+    }
+}

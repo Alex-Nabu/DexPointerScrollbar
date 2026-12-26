@@ -1,0 +1,60 @@
+package app.dexpointer.logic
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SettingsCodecTest {
+    @Test
+    fun defaultsUseDexCursorAndRightScrollWheel() {
+        val defaults = PointerSettings()
+        assertEquals(SidebarSide.RIGHT, defaults.sidebarSide)
+        assertEquals(PointerSettings.DEFAULT_CURSOR_COLOR, defaults.cursorColor)
+        assertEquals(0xFFFFFFFF.toInt(), defaults.cursorColor)
+        assertEquals(24f, defaults.cursorSizeDp, 0.01f)
+        assertTrue(defaults.hapticsEnabled)
+    }
+
+    @Test
+    fun roundTripPreservesValues() {
+        val original = PointerSettings(
+            cursorSizeDp = 32f,
+            cursorColor = 0xFFEF5350.toInt(),
+            cursorSpeed = 2.1f,
+            cursorAcceleration = 1.8f,
+            sidebarSide = SidebarSide.LEFT,
+            sidebarWidthDp = 36f,
+            sidebarOpacity = 0.4f,
+            hapticsEnabled = false,
+            hapticIntensity = 0.3f,
+            autoHideMs = 5000L,
+            pointerVisible = false,
+            displayPreference = DisplayPreference.EXTERNAL,
+            naturalScroll = false,
+        )
+        val decoded = SettingsCodec.decode(SettingsCodec.encode(original))
+        assertEquals(original.sanitized(), decoded)
+    }
+
+    @Test
+    fun decodeClampsOutOfRangeAndUnknownEnums() {
+        val decoded = SettingsCodec.decode(
+            mapOf(
+                SettingsCodec.KEY_CURSOR_SIZE to "400",
+                SettingsCodec.KEY_CURSOR_SPEED to "0.01",
+                SettingsCodec.KEY_SIDEBAR_SIDE to "TOP",
+                SettingsCodec.KEY_HAPTIC_INTENSITY to "4",
+                SettingsCodec.KEY_AUTO_HIDE to "-20",
+                SettingsCodec.KEY_DISPLAY_PREF to "MIRROR",
+            ),
+        )
+        assertEquals(PointerSettings.MAX_CURSOR_DP, decoded.cursorSizeDp, 0.01f)
+        assertEquals(PointerSettings.MIN_SPEED, decoded.cursorSpeed, 0.01f)
+        assertEquals(SidebarSide.RIGHT, decoded.sidebarSide)
+        assertEquals(1f, decoded.hapticIntensity, 0.01f)
+        assertEquals(0L, decoded.autoHideMs)
+        assertEquals(DisplayPreference.AUTO, decoded.displayPreference)
+        assertFalse(decoded.sidebarSide == SidebarSide.LEFT)
+    }
+}

@@ -1,0 +1,205 @@
+package app.dexpointer.service
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import kotlin.math.hypot
+
+class GestureDispatcher(private val service: AccessibilityService) {
+    private var dragStroke: GestureDescription.StrokeDescription? = null
+    private var dragX = 0f
+    private var dragY = 0f
+    private var dragDisplayId = 0
+    private var lastDragTime = 0L
+    private var busy = false
+
+    fun tap(x: Float, y: Float, displayId: Int) {
+        val path = Path().apply { moveTo(x, y) }
+        dispatch(path, TAP_MS, displayId, null)
+    }
+
+    fun doubleTap(x: Float, y: Float, displayId: Int) {
+        tap(x, y, displayId)
+        android.os.Handler(service.mainLooper).postDelayed({ tap(x, y, displayId) }, 90L)
+    }
+
+    /**
+     * Right click. A normal app cannot inject a mouse BUTTON_SECONDARY event.
+     * The closest public equivalents are a long-click on the node under the
+     * cursor, then a long-press gesture, which is also how DeX delivers many
+     * secondary clicks.
+     */
+    fun rightClick(x: Float, y: Float, displayId: Int): Boolean {
+        if (performLongClickAt(x, y, displayId)) return true
+        val path = Path().apply { moveTo(x, y) }
+        dispatch(path, LONG_PRESS_MS, displayId, null)
+        return false
+    }
+
+    fun startDrag(x: Float, y: Float, displayId: Int) {
+        dragX = x
+        dragY = y
+        dragDisplayId = displayId
+        lastDragTime = SystemClock.uptimeMillis()
+        val path = Path().apply { moveTo(x, y) }
+        val stroke = GestureDescription.StrokeDescription(path, 0, 1, true)
+        dragStroke = stroke
+        dispatchStroke(stroke, displayId)
+    }
+
+    fun dragTo(x: Float, y: Float) {
+        val stroke = dragStroke ?: return
+        val path = Path().apply {
+            moveTo(dragX, dragY)
+            lineTo(x, y)
+        }
+        val now = SystemClock.uptimeMillis()
+        val duration = (now - lastDragTime).coerceAtLeast(1L)
+        lastDragTime = now
+        dragX = x
+        dragY = y
+        val next = stroke.continueStroke(path, 0, duration, true)
+        dragStroke = next
+        dispatchStroke(next, dragDisplayId)
+    }
+
+    fun endDrag(x: Float, y: Float) {
+        val stroke = dragStroke
+        dragStroke = null
+        if (stroke == null) return
+        val path = Path().apply {
+            moveTo(dragX, dragY)
+            lineTo(x, y)
+        }
+        val duration = (SystemClock.uptimeMillis() - lastDragTime).coerceAtLeast(1L)
+        val end = stroke.continueStroke(path, 0, duration, false)
+        dragX = x
+        dragY = y
+        dispatchStroke(end, dragDisplayId)
+    }
+
+    fun scroll(x: Float, y: Float, dx: Float, dy: Float, displayId: Int, boundsWidth: Float, boundsHeight: Float) {
+        val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        if (distance < 1f) return
+        val travel = distance.coerceIn(24f, 280f)
+        val nx = dx / distance
+        val ny = dy / distance
+        // Finger/content delta: positive dy means content should move down, so the
+        // injected swipe travels downward from the cursor.
+        val startX = x.coerceIn(8f, boundsWidth - 8f)
+        val startY = y.coerceIn(8f, boundsHeight - 8f)
+        val endX = (startX + nx * travel).coerceIn(4f, boundsWidth - 4f)
+        val endY = (startY + ny * travel).coerceIn(4f, boundsHeight - 4f)
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        dispatch(path, SCROLL_MS, displayId, null)
+    }
+
+    fun zoom(x: Float, y: Float, scale: Float, displayId: Int, boundsWidth: Float, boundsHeight: Float) {
+        if (scale <= 0f || scale == 1f) return
+        val spread = if (scale > 1f) 36f else -36f
+        val leftStart = (x - 40f).coerceIn(8f, boundsWidth - 8f)
+        val rightStart = (x + 40f).coerceIn(8f, boundsWidth - 8f)
+        val leftEnd = (leftStart - spread).coerceIn(4f, boundsWidth - 4f)
+        val rightEnd = (rightStart + spread).coerceIn(4f, boundsWidth - 4f)
+        val cy = y.coerceIn(8f, boundsHeight - 8f)
+        val left = Path().apply {
+            moveTo(leftStart, cy)
+            lineTo(leftEnd, cy)
+        }
+        val right = Path().apply {
+            moveTo(rightStart, cy)
+            lineTo(rightEnd, cy)
+        }
+        val builder = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(left, 0, ZOOM_MS))
+            .addStroke(GestureDescription.StrokeDescription(right, 0, ZOOM_MS))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setDisplayId(displayId)
+        }
+        service.dispatchGesture(builder.build(), null, null)
+    }
+
+    fun appSwitch(forward: Boolean, displayId: Int, width: Float, height: Float) {
+        val y = height * 0.5f
+        val startX = if (forward) width * 0.78f else width * 0.22f
+        val endX = if (forward) width * 0.22f else width * 0.78f
+        val path = Path().apply {
+            moveTo(startX, y)
+            lineTo(endX, y)
+        }
+        dispatch(path, 220L, displayId, null)
+    }
+
+    private fun dispatch(path: Path, durationMs: Long, displayId: Int, callback: AccessibilityService.GestureResultCallback?) {
+        val stroke = GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(1L))
+        dispatchStroke(stroke, displayId, callback)
+    }
+
+    private fun dispatchStroke(
+        stroke: GestureDescription.StrokeDescription,
+        displayId: Int,
+        callback: AccessibilityService.GestureResultCallback? = null,
+    ) {
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setDisplayId(displayId)
+        }
+        val accepted = service.dispatchGesture(builder.build(), callback, null)
+        if (!accepted) {
+            Log.w(TAG, "Gesture rejected on display $displayId")
+        }
+        busy = accepted
+    }
+
+    private fun performLongClickAt(x: Float, y: Float, displayId: Int): Boolean {
+        val root = windowRoot(displayId) ?: return false
+        val node = deepestNodeAt(root, x.toInt(), y.toInt()) ?: return false
+        var current: AccessibilityNodeInfo? = node
+        while (current != null) {
+            if (current.isLongClickable && current.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
+                return true
+            }
+            current = current.parent
+        }
+        return false
+    }
+
+    private fun windowRoot(displayId: Int): AccessibilityNodeInfo? {
+        val windows: List<AccessibilityWindowInfo> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            service.windowsOnAllDisplays.get(displayId).orEmpty()
+        } else {
+            service.windows.orEmpty()
+        }
+        val focused = windows.firstOrNull { it.isFocused } ?: windows.firstOrNull { it.isActive } ?: windows.firstOrNull()
+        return focused?.root
+    }
+
+    private fun deepestNodeAt(node: AccessibilityNodeInfo, x: Int, y: Int): AccessibilityNodeInfo? {
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        if (!bounds.contains(x, y)) return null
+        for (i in node.childCount - 1 downTo 0) {
+            val child = node.getChild(i) ?: continue
+            val hit = deepestNodeAt(child, x, y)
+            if (hit != null) return hit
+        }
+        return node
+    }
+
+    companion object {
+        private const val TAG = "DexPointerGesture"
+        private const val TAP_MS = 48L
+        private const val LONG_PRESS_MS = 650L
+        private const val SCROLL_MS = 180L
+        private const val ZOOM_MS = 160L
+    }
+}

@@ -1,0 +1,87 @@
+package app.dexpointer.logic
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TouchpadGestureRecognizerTest {
+    private fun recognizer() = TouchpadGestureRecognizer(touchSlopPx = 10f)
+
+    private fun sample(
+        count: Int = 1,
+        x: Float = 100f,
+        y: Float = 100f,
+        span: Float = 0f,
+        time: Long = 0L,
+    ) = PadSample(count, x, y, span, time)
+
+    @Test
+    fun singleTapIsLeftClick() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        val actions = pad.onUp(sample(time = 80))
+        assertEquals(listOf(PadActionType.LEFT_CLICK), actions.map { it.type })
+    }
+
+    @Test
+    fun doubleTapIsDoubleClick() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        pad.onUp(sample(time = 60))
+        pad.onDown(sample(time = 140))
+        val actions = pad.onUp(sample(time = 190))
+        assertEquals(listOf(PadActionType.DOUBLE_CLICK), actions.map { it.type })
+    }
+
+    @Test
+    fun stationaryHoldIsRightClick() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        val actions = pad.onLongPressTimeout(500)
+        assertEquals(listOf(PadActionType.RIGHT_CLICK), actions.map { it.type })
+        assertTrue(pad.onUp(sample(time = 560)).isEmpty())
+    }
+
+    @Test
+    fun holdThenDragStartsClickAndDrag() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        val actions = pad.onMove(sample(x = 130f, y = 100f, time = 220))
+        assertEquals(PadActionType.DRAG_START, actions.first().type)
+        assertEquals(PadActionType.DRAG_MOVE, actions[1].type)
+        val end = pad.onUp(sample(x = 140f, time = 300))
+        assertEquals(listOf(PadActionType.DRAG_END), end.map { it.type })
+    }
+
+    @Test
+    fun quickMoveMovesCursorWithoutClicking() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        val actions = pad.onMove(sample(x = 140f, y = 110f, time = 40))
+        assertEquals(listOf(PadActionType.MOVE), actions.map { it.type })
+        assertTrue(pad.onUp(sample(x = 140f, y = 110f, time = 70)).isEmpty())
+    }
+
+    @Test
+    fun twoFingerTapIsRightClickAndTwoFingerDragScrolls() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        pad.onPointerDown(sample(count = 2, span = 80f, time = 20))
+        val tap = pad.onUp(sample(count = 2, span = 80f, time = 90))
+        assertEquals(listOf(PadActionType.RIGHT_CLICK), tap.map { it.type })
+
+        pad.onDown(sample(time = 200))
+        pad.onPointerDown(sample(count = 2, y = 100f, span = 80f, time = 210))
+        val scroll = pad.onMove(sample(count = 2, y = 150f, span = 80f, time = 260))
+        assertEquals(PadActionType.SCROLL, scroll.single().type)
+    }
+
+    @Test
+    fun threeFingerTapGoesBack() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        pad.onPointerDown(sample(count = 3, time = 10))
+        val actions = pad.onUp(sample(count = 3, time = 80))
+        assertEquals(listOf(PadActionType.BACK), actions.map { it.type })
+    }
+}

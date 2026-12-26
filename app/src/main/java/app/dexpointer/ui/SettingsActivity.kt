@@ -1,0 +1,138 @@
+package app.dexpointer.ui
+
+import android.os.Bundle
+import android.widget.RadioGroup
+import android.widget.SeekBar
+import android.widget.TextView
+import com.google.android.material.switchmaterial.SwitchMaterial
+import androidx.appcompat.app.AppCompatActivity
+import app.dexpointer.R
+import app.dexpointer.data.SettingsStore
+import app.dexpointer.logic.DisplayPreference
+import app.dexpointer.logic.PointerSettings
+import app.dexpointer.logic.SidebarSide
+
+class SettingsActivity : AppCompatActivity() {
+    private lateinit var store: SettingsStore
+    private var bindingUi = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_settings)
+        EdgeToEdge.apply(this, findViewById(R.id.settingsRoot))
+        store = SettingsStore(this)
+        bind(store.load())
+    }
+
+    private fun bind(settings: PointerSettings) {
+        bindingUi = true
+        seek(R.id.seekCursorSize, progressOf(settings.cursorSizeDp, PointerSettings.MIN_CURSOR_DP, PointerSettings.MAX_CURSOR_DP))
+        seek(R.id.seekSpeed, progressOf(settings.cursorSpeed, PointerSettings.MIN_SPEED, PointerSettings.MAX_SPEED))
+        seek(R.id.seekAccel, progressOf(settings.cursorAcceleration, PointerSettings.MIN_ACCEL, PointerSettings.MAX_ACCEL))
+        seek(R.id.seekSidebarWidth, progressOf(settings.sidebarWidthDp, PointerSettings.MIN_SIDEBAR_DP, PointerSettings.MAX_SIDEBAR_DP))
+        seek(R.id.seekSidebarOpacity, (settings.sidebarOpacity * 100).toInt())
+        seek(R.id.seekHaptic, (settings.hapticIntensity * 100).toInt())
+        seek(R.id.seekAutoHide, (settings.autoHideMs / 1000L).toInt())
+        findViewById<SwitchMaterial>(R.id.switchHaptics).isChecked = settings.hapticsEnabled
+        findViewById<SwitchMaterial>(R.id.switchNaturalScroll).isChecked = settings.naturalScroll
+        findViewById<RadioGroup>(R.id.sidebarSideGroup).check(
+            if (settings.sidebarSide == SidebarSide.LEFT) R.id.sideLeft else R.id.sideRight,
+        )
+        findViewById<RadioGroup>(R.id.displayGroup).check(
+            when (settings.displayPreference) {
+                DisplayPreference.PHONE -> R.id.displayPhone
+                DisplayPreference.EXTERNAL -> R.id.displayExternal
+                DisplayPreference.AUTO -> R.id.displayAuto
+            },
+        )
+        val colorIndex = PointerSettings.CURSOR_COLORS.indexOf(settings.cursorColor).coerceAtLeast(0)
+        seek(R.id.seekColor, colorIndex)
+        updateLabels(settings)
+        bindingUi = false
+
+        listen(R.id.seekCursorSize) { saveFromUi() }
+        listen(R.id.seekSpeed) { saveFromUi() }
+        listen(R.id.seekAccel) { saveFromUi() }
+        listen(R.id.seekSidebarWidth) { saveFromUi() }
+        listen(R.id.seekSidebarOpacity) { saveFromUi() }
+        listen(R.id.seekHaptic) { saveFromUi() }
+        listen(R.id.seekAutoHide) { saveFromUi() }
+        listen(R.id.seekColor) { saveFromUi() }
+        findViewById<SwitchMaterial>(R.id.switchHaptics).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        findViewById<SwitchMaterial>(R.id.switchNaturalScroll).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        findViewById<RadioGroup>(R.id.sidebarSideGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        findViewById<RadioGroup>(R.id.displayGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+    }
+
+    private fun saveFromUi() {
+        if (bindingUi) return
+        val current = store.load()
+        val colorIndex = findViewById<SeekBar>(R.id.seekColor).progress
+            .coerceIn(0, PointerSettings.CURSOR_COLORS.lastIndex)
+        val next = current.copy(
+            cursorSizeDp = valueOf(R.id.seekCursorSize, PointerSettings.MIN_CURSOR_DP, PointerSettings.MAX_CURSOR_DP),
+            cursorColor = PointerSettings.CURSOR_COLORS[colorIndex],
+            cursorSpeed = valueOf(R.id.seekSpeed, PointerSettings.MIN_SPEED, PointerSettings.MAX_SPEED),
+            cursorAcceleration = valueOf(R.id.seekAccel, PointerSettings.MIN_ACCEL, PointerSettings.MAX_ACCEL),
+            sidebarWidthDp = valueOf(R.id.seekSidebarWidth, PointerSettings.MIN_SIDEBAR_DP, PointerSettings.MAX_SIDEBAR_DP),
+            sidebarOpacity = findViewById<SeekBar>(R.id.seekSidebarOpacity).progress / 100f,
+            hapticIntensity = findViewById<SeekBar>(R.id.seekHaptic).progress / 100f,
+            autoHideMs = findViewById<SeekBar>(R.id.seekAutoHide).progress * 1000L,
+            hapticsEnabled = findViewById<SwitchMaterial>(R.id.switchHaptics).isChecked,
+            naturalScroll = findViewById<SwitchMaterial>(R.id.switchNaturalScroll).isChecked,
+            sidebarSide = if (findViewById<RadioGroup>(R.id.sidebarSideGroup).checkedRadioButtonId == R.id.sideLeft) {
+                SidebarSide.LEFT
+            } else {
+                SidebarSide.RIGHT
+            },
+            displayPreference = when (findViewById<RadioGroup>(R.id.displayGroup).checkedRadioButtonId) {
+                R.id.displayPhone -> DisplayPreference.PHONE
+                R.id.displayExternal -> DisplayPreference.EXTERNAL
+                else -> DisplayPreference.AUTO
+            },
+        )
+        store.save(next)
+        updateLabels(next.sanitized())
+    }
+
+    private fun updateLabels(settings: PointerSettings) {
+        findViewById<TextView>(R.id.labelCursorSize).text =
+            getString(R.string.setting_cursor_size, settings.cursorSizeDp.toInt())
+        findViewById<TextView>(R.id.labelSpeed).text =
+            getString(R.string.setting_speed, settings.cursorSpeed)
+        findViewById<TextView>(R.id.labelAccel).text =
+            getString(R.string.setting_accel, settings.cursorAcceleration)
+        findViewById<TextView>(R.id.labelSidebarWidth).text =
+            getString(R.string.setting_sidebar_width, settings.sidebarWidthDp.toInt())
+        findViewById<TextView>(R.id.labelSidebarOpacity).text =
+            getString(R.string.setting_sidebar_opacity, (settings.sidebarOpacity * 100).toInt())
+        findViewById<TextView>(R.id.labelHaptic).text =
+            getString(R.string.setting_haptic, (settings.hapticIntensity * 100).toInt())
+        findViewById<TextView>(R.id.labelAutoHide).text =
+            if (settings.autoHideMs == 0L) getString(R.string.setting_auto_hide_off)
+            else getString(R.string.setting_auto_hide, settings.autoHideMs / 1000L)
+    }
+
+    private fun seek(id: Int, progress: Int) {
+        findViewById<SeekBar>(id).progress = progress
+    }
+
+    private fun listen(id: Int, onChange: () -> Unit) {
+        findViewById<SeekBar>(id).setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) onChange()
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+    }
+
+    private fun progressOf(value: Float, min: Float, max: Float): Int {
+        return (((value - min) / (max - min)) * 100f).toInt().coerceIn(0, 100)
+    }
+
+    private fun valueOf(id: Int, min: Float, max: Float): Float {
+        val progress = findViewById<SeekBar>(id).progress / 100f
+        return min + (max - min) * progress
+    }
+}
