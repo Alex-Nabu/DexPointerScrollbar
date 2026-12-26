@@ -164,7 +164,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
 
     fun scrollFromSidebar(delta: Float, fingerDelta: Float = delta) {
         runSafely("wheel") {
-            val scaled = app.dexpointer.logic.ScrollSpeed.apply(delta, settings.wheelScrollSpeed)
+            val directed = ScrollMapping.invert(delta, settings.invertedScroll)
+            val scaled = app.dexpointer.logic.ScrollSpeed.apply(directed, settings.wheelScrollSpeed)
             scrollBy(0f, scaled, fromSidebar = true, hapticDelta = fingerDelta)
         }
     }
@@ -239,7 +240,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             PadActionType.LEFT_CLICK -> click()
             PadActionType.DOUBLE_CLICK -> {
                 gestures.tap(cursor.x, cursor.y, targetDisplayId)
-                if (settings.hapticsEnabled) haptics.playClick()
+                if (settings.hapticsEnabled) haptics.playClick(intensity = settings.hapticIntensity)
             }
             PadActionType.RIGHT_CLICK -> rightClick()
             PadActionType.DRAG_READY -> {
@@ -249,8 +250,14 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             PadActionType.DRAG_MOVE -> dragBy(action.dx, action.dy)
             PadActionType.DRAG_END -> endDrag()
             PadActionType.SCROLL -> {
-                val dx = ScrollMapping.contentDelta(action.dx, settings.naturalScroll)
-                val dy = ScrollMapping.contentDelta(action.dy, settings.naturalScroll)
+                val dx = ScrollMapping.invert(
+                    ScrollMapping.contentDelta(action.dx, settings.naturalScroll),
+                    settings.invertedScroll,
+                )
+                val dy = ScrollMapping.invert(
+                    ScrollMapping.contentDelta(action.dy, settings.naturalScroll),
+                    settings.invertedScroll,
+                )
                 scrollBy(
                     app.dexpointer.logic.ScrollSpeed.apply(dx, settings.trackpadScrollSpeed),
                     app.dexpointer.logic.ScrollSpeed.apply(dy, settings.trackpadScrollSpeed),
@@ -294,7 +301,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
 
     private fun click() {
         gestures.tap(cursor.x, cursor.y, targetDisplayId)
-        if (settings.hapticsEnabled) haptics.playClick()
+        if (settings.hapticsEnabled) haptics.playClick(intensity = settings.hapticIntensity)
     }
 
     private fun rightClick() {

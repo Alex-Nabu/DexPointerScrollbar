@@ -29,6 +29,10 @@ class HapticPlayer(context: Context) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
 
+    private val clickSupported: Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)
+
     fun playTicks(ticks: List<HapticTick>, view: View? = null) {
         if (ticks.isEmpty() || !vibrator.hasVibrator()) return
         view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -37,14 +41,22 @@ class HapticPlayer(context: Context) {
         vibrator.vibrate(effect)
     }
 
-    fun playClick(view: View? = null) {
+    fun playClick(view: View? = null, intensity: Float = 1f) {
+        val strength = intensity.coerceIn(0f, 1f)
+        if (strength <= 0f) return
         view?.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         if (!vibrator.hasVibrator()) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-        } else {
-            vibrator.vibrate(VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE))
+        val effect = when {
+            clickSupported -> VibrationEffect.startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, strength)
+                .compose()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+            vibrator.hasAmplitudeControl() ->
+                VibrationEffect.createOneShot(12, (strength * 255f).toInt().coerceIn(1, 255))
+            else -> VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE)
         }
+        vibrator.vibrate(effect)
     }
 
     fun playDragReady() {

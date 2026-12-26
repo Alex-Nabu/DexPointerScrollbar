@@ -18,6 +18,7 @@ object SettingsCodec {
     const val KEY_POINTER_VISIBLE = "pointer_visible"
     const val KEY_DISPLAY_PREF = "display_preference"
     const val KEY_NATURAL_SCROLL = "natural_scroll"
+    const val KEY_INVERTED_SCROLL = "inverted_scroll"
     const val KEY_WHEEL_SCROLL_SPEED = "wheel_scroll_speed"
     const val KEY_TRACKPAD_SCROLL_SPEED = "trackpad_scroll_speed"
     const val KEY_DRAG_HOLD = "drag_hold_ms"
@@ -47,6 +48,7 @@ object SettingsCodec {
             KEY_POINTER_VISIBLE to clean.pointerVisible.toString(),
             KEY_DISPLAY_PREF to clean.displayPreference.name,
             KEY_NATURAL_SCROLL to clean.naturalScroll.toString(),
+            KEY_INVERTED_SCROLL to clean.invertedScroll.toString(),
             KEY_WHEEL_SCROLL_SPEED to clean.wheelScrollSpeed.toString(),
             KEY_TRACKPAD_SCROLL_SPEED to clean.trackpadScrollSpeed.toString(),
             KEY_DRAG_HOLD to clean.dragHoldMs.toString(),
@@ -78,6 +80,8 @@ object SettingsCodec {
             pointerVisible = values[KEY_POINTER_VISIBLE].toBooleanOr(defaults.pointerVisible),
             displayPreference = values[KEY_DISPLAY_PREF].toEnumOr(defaults.displayPreference),
             naturalScroll = values[KEY_NATURAL_SCROLL].toBooleanOr(defaults.naturalScroll),
+            // Existing installs have no inverted-scroll key. Move them to the new default, on.
+            invertedScroll = values[KEY_INVERTED_SCROLL].toBooleanOr(defaults.invertedScroll),
             wheelScrollSpeed = values[KEY_WHEEL_SCROLL_SPEED].toFloatOr(defaults.wheelScrollSpeed),
             trackpadScrollSpeed = values[KEY_TRACKPAD_SCROLL_SPEED].toFloatOr(defaults.trackpadScrollSpeed),
             dragHoldMs = values[KEY_DRAG_HOLD].toLongOr(defaults.dragHoldMs),

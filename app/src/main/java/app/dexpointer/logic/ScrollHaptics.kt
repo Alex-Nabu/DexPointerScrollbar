@@ -55,4 +55,9 @@ object ScrollMapping {
         // the page content moves up so later content comes into view.
         return -sidebarDragDownPositive
     }
+
+    /** Reverses a scroll delta when inverted scroll is on. */
+    fun invert(delta: Float, inverted: Boolean): Float {
+        return if (inverted) -delta else delta
+    }
 }

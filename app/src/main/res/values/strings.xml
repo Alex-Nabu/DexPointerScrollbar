@@ -67,6 +67,7 @@
     <string name="setting_auto_hide_off">Auto-hide: off</string>
     <string name="setting_haptics">Haptic feedback</string>
     <string name="setting_natural_scroll">Natural two-finger scroll</string>
+    <string name="setting_inverted_scroll">Inverted scroll</string>
     <string name="setting_sidebar_side">Scroll wheel side</string>
     <string name="side_left">Left</string>
     <string name="side_right">Right</string>

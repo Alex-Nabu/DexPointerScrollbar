@@ -10,10 +10,17 @@ class SettingsStore(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(): PointerSettings {
+        migrateInvertedScroll()
         val values = SettingsCodec.encode(PointerSettings()).keys.associateWith { key ->
             if (prefs.contains(key)) prefs.getString(key, null) else null
         }
         return SettingsCodec.decode(values)
+    }
+
+    private fun migrateInvertedScroll() {
+        if (prefs.contains(SettingsCodec.KEY_INVERTED_SCROLL)) return
+        // Older installs never stored this key. The new default is on.
+        prefs.edit().putString(SettingsCodec.KEY_INVERTED_SCROLL, "true").apply()
     }
 
     fun save(settings: PointerSettings) {

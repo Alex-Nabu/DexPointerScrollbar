@@ -25,6 +25,7 @@ data class PointerSettings(
     val pointerVisible: Boolean = true,
     val displayPreference: DisplayPreference = DisplayPreference.AUTO,
     val naturalScroll: Boolean = true,
+    val invertedScroll: Boolean = true,
     val wheelScrollSpeed: Float = ScrollSpeed.DEFAULT,
     val trackpadScrollSpeed: Float = ScrollSpeed.DEFAULT,
     val dragHoldMs: Long = TouchpadGestureRecognizer.DEFAULT_DRAG_HOLD_MS,

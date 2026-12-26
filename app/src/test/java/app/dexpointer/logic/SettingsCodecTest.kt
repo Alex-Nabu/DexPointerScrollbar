@@ -17,6 +17,20 @@ class SettingsCodecTest {
         assertFalse(defaults.motionTrail)
         assertFalse(defaults.phoneKeyboard)
         assertTrue(defaults.hapticsEnabled)
+        assertTrue(defaults.invertedScroll)
+    }
+
+    @Test
+    fun missingInvertedScrollMigratesExistingInstallsToOn() {
+        val decoded = SettingsCodec.decode(
+            mapOf(SettingsCodec.KEY_NATURAL_SCROLL to "false"),
+        )
+        assertTrue(decoded.invertedScroll)
+        assertFalse(decoded.naturalScroll)
+        val turnedOff = SettingsCodec.decode(
+            mapOf(SettingsCodec.KEY_INVERTED_SCROLL to "false"),
+        )
+        assertFalse(turnedOff.invertedScroll)
     }
 
     @Test
@@ -35,6 +49,7 @@ class SettingsCodecTest {
             pointerVisible = false,
             displayPreference = DisplayPreference.EXTERNAL,
             naturalScroll = false,
+            invertedScroll = false,
             wheelScrollSpeed = 1.6f,
             trackpadScrollSpeed = 0.8f,
             dragHoldMs = 280L,

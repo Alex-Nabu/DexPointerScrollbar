@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import app.dexpointer.R
 import app.dexpointer.data.SettingsStore
+import app.dexpointer.haptics.HapticPlayer
 import app.dexpointer.service.PointerRuntime
 import app.dexpointer.service.TrackpadBridge
 
@@ -20,6 +21,7 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     private lateinit var store: SettingsStore
     private lateinit var trackpad: TrackpadView
     private lateinit var phoneInput: EditText
+    private lateinit var haptics: HapticPlayer
     private var applyingRemoteText = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,6 +34,7 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         setContentView(R.layout.activity_trackpad)
         EdgeToEdge.apply(this, findViewById(R.id.trackpadRoot))
         store = SettingsStore(this)
+        haptics = HapticPlayer(this)
         trackpad = findViewById(R.id.trackpadView)
         phoneInput = findViewById(R.id.phoneInput)
         trackpad.bind(store.load())
@@ -113,9 +116,18 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             val action = slots[index]
             findViewById<Button>(id).apply {
                 text = action.shortLabel()
-                setOnClickListener { runDisplayAction { service -> service.runQuickAction(action) } }
+                setOnClickListener {
+                    playButtonHaptic(this)
+                    runDisplayAction { service -> service.runQuickAction(action) }
+                }
             }
         }
+    }
+
+    private fun playButtonHaptic(view: Button) {
+        val settings = store.load()
+        if (!settings.hapticsEnabled) return
+        haptics.playClick(view, settings.hapticIntensity)
     }
 
     private fun runDisplayAction(action: (app.dexpointer.service.PointerAccessibilityService) -> Boolean) {

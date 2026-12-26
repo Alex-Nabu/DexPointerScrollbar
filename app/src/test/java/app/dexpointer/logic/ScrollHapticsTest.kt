@@ -29,4 +29,13 @@ class ScrollHapticsTest {
         assertEquals(12f, ScrollMapping.contentDelta(12f, natural = true), 0.001f)
         assertEquals(-12f, ScrollMapping.contentDelta(12f, natural = false), 0.001f)
     }
+
+    @Test
+    fun invertedScrollReversesWheelAndTrackpadDeltas() {
+        assertEquals(15f, ScrollMapping.invert(ScrollMapping.wheelDelta(15f), inverted = true), 0.001f)
+        assertEquals(-15f, ScrollMapping.invert(ScrollMapping.wheelDelta(15f), inverted = false), 0.001f)
+        val trackpad = ScrollMapping.contentDelta(12f, natural = true)
+        assertEquals(-12f, ScrollMapping.invert(trackpad, inverted = true), 0.001f)
+        assertEquals(12f, ScrollMapping.invert(trackpad, inverted = false), 0.001f)
+    }
 }
