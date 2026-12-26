@@ -1,8 +1,10 @@
 package app.dexpointer.ui
 
 import android.os.Bundle
+import android.widget.ArrayAdapter
 import android.widget.RadioGroup
 import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import app.dexpointer.R
@@ -10,6 +12,7 @@ import app.dexpointer.data.SettingsStore
 import app.dexpointer.logic.CursorStyle
 import app.dexpointer.logic.DisplayPreference
 import app.dexpointer.logic.PointerSettings
+import app.dexpointer.logic.QuickAction
 import app.dexpointer.logic.ScrollSpeed
 import app.dexpointer.logic.SidebarSide
 import app.dexpointer.logic.TouchpadGestureRecognizer
@@ -73,6 +76,7 @@ class SettingsActivity : AppCompatActivity() {
         )
         val colorIndex = PointerSettings.CURSOR_COLORS.indexOf(settings.cursorColor).coerceAtLeast(0)
         seek(R.id.seekColor, colorIndex)
+        bindSlots(settings)
         updateLabels(settings)
         bindingUi = false
 
@@ -95,6 +99,53 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<RadioGroup>(R.id.sidebarSideGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.pointerStyleGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.displayGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        slotIds().forEach { id ->
+            findViewById<Spinner>(id).onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, rowId: Long) {
+                    saveFromUi()
+                }
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            }
+        }
+    }
+
+    private fun bindSlots(settings: PointerSettings) {
+        val labels = QuickAction.entries.map { actionLabel(it) }
+        slotIds().forEachIndexed { index, id ->
+            val spinner = findViewById<Spinner>(id)
+            if (spinner.adapter == null) {
+                spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+            }
+            spinner.setSelection(QuickAction.entries.indexOf(settings.buttonSlots[index]).coerceAtLeast(0))
+        }
+    }
+
+    private fun slotIds(): IntArray = intArrayOf(R.id.slot0Action, R.id.slot1Action, R.id.slot2Action, R.id.slot3Action)
+
+    private fun actionLabel(action: QuickAction): String = getString(
+        when (action) {
+            QuickAction.CLOSE -> R.string.action_close
+            QuickAction.HOME -> R.string.action_home
+            QuickAction.BACK -> R.string.action_back
+            QuickAction.RECENTS -> R.string.action_recents
+            QuickAction.ZOOM_IN -> R.string.action_zoom_in
+            QuickAction.ZOOM_OUT -> R.string.action_zoom_out
+            QuickAction.NOTIFICATIONS -> R.string.action_notifications
+            QuickAction.SCREENSHOT -> R.string.action_screenshot
+            QuickAction.SCROLL_TOP -> R.string.action_scroll_top
+            QuickAction.MIDDLE_CLICK -> R.string.action_middle_click
+            QuickAction.COPY -> R.string.action_copy
+            QuickAction.PASTE -> R.string.action_paste
+            QuickAction.SELECT_ALL -> R.string.action_select_all
+            QuickAction.LOCK_SCREEN -> R.string.action_lock_screen
+            QuickAction.TOGGLE_PHONE_KEYBOARD -> R.string.action_toggle_phone_keyboard
+        },
+    )
+
+    private fun selectedSlots(): List<QuickAction> {
+        return slotIds().map { id ->
+            QuickAction.entries[findViewById<Spinner>(id).selectedItemPosition.coerceIn(0, QuickAction.entries.lastIndex)]
+        }
     }
 
     private fun saveFromUi() {
@@ -142,6 +193,7 @@ class SettingsActivity : AppCompatActivity() {
                 R.id.displayExternal -> DisplayPreference.EXTERNAL
                 else -> DisplayPreference.AUTO
             },
+            buttonSlots = selectedSlots(),
         )
         store.save(next)
         updateLabels(next.sanitized())

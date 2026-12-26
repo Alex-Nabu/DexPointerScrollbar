@@ -1,0 +1,38 @@
+package app.dexpointer.logic
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class QuickActionTest {
+    @Test
+    fun defaultSlotsAreCloseHomeBackRecents() {
+        assertEquals(
+            listOf(QuickAction.CLOSE, QuickAction.HOME, QuickAction.BACK, QuickAction.RECENTS),
+            QuickAction.DEFAULT_SLOTS,
+        )
+        assertEquals(QuickAction.DEFAULT_SLOTS, PointerSettings().buttonSlots)
+    }
+
+    @Test
+    fun codecRoundTripsCustomSlotsAndFallsBackWhenUnknown() {
+        val original = PointerSettings(
+            buttonSlots = listOf(
+                QuickAction.ZOOM_IN,
+                QuickAction.ZOOM_OUT,
+                QuickAction.COPY,
+                QuickAction.PASTE,
+            ),
+        )
+        val decoded = SettingsCodec.decode(SettingsCodec.encode(original))
+        assertEquals(original.buttonSlots, decoded.buttonSlots)
+
+        val fallback = SettingsCodec.decode(
+            mapOf(
+                SettingsCodec.KEY_BUTTON_SLOT_0 to "NOT_AN_ACTION",
+                SettingsCodec.KEY_BUTTON_SLOT_3 to QuickAction.SCREENSHOT.name,
+            ),
+        )
+        assertEquals(QuickAction.CLOSE, fallback.buttonSlots[0])
+        assertEquals(QuickAction.SCREENSHOT, fallback.buttonSlots[3])
+    }
+}

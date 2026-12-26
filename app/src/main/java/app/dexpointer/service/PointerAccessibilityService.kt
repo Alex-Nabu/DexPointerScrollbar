@@ -17,6 +17,7 @@ import app.dexpointer.logic.CursorMath
 import app.dexpointer.logic.CursorPoint
 import app.dexpointer.logic.DisplayAction
 import app.dexpointer.logic.DisplayBounds
+import app.dexpointer.logic.QuickAction
 import app.dexpointer.logic.PadAction
 import app.dexpointer.logic.PadActionType
 import app.dexpointer.logic.PointerSettings
@@ -31,7 +32,9 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private lateinit var overlays: OverlayHost
     private lateinit var displays: DisplayTracker
     private lateinit var displayActions: DisplayActions
+    private lateinit var quickActions: QuickActions
     private lateinit var edgeReveal: EdgeRevealController
+    private lateinit var mouseHover: MouseHoverInjector
     private val textBridge = PhoneTextBridge()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -41,7 +44,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private var targetDisplayId = Display.DEFAULT_DISPLAY
     private var targetDisplayName = "Phone"
     private var dragging = false
-    private var lastPadAt = 0L
     private var scrollMapper = ScrollHapticMapper(28f, 0.7f, true)
     private val hideRunnable = Runnable { runSafely("hide") { overlays.setVisible(false) } }
     private val watchdog = object : Runnable {
@@ -54,7 +56,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     companion object {
         private const val HOVER_DEBOUNCE_MS = 90L
         private const val WATCHDOG_MS = 2_000L
-        private const val DRAG_IDLE_MS = 8_000L
     }
 
     override fun onServiceConnected() {
@@ -66,7 +67,9 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         overlays = OverlayHost(this)
         displays = DisplayTracker(this) { handler.post { runSafely("display change") { rebindDisplay(keepCursor = true) } } }
         displayActions = DisplayActions(this, gestures, handler)
-        edgeReveal = EdgeRevealController(handler, MouseHoverInjector(this), gestures)
+        mouseHover = MouseHoverInjector(this)
+        quickActions = QuickActions(this, gestures, displayActions, mouseHover)
+        edgeReveal = EdgeRevealController(handler, mouseHover, gestures)
         settings = store.load()
         store.register(this)
         displays.start()
@@ -84,6 +87,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
 
     override fun onInterrupt() {
         runSafely("interrupt") {
+            if (dragging) endDrag()
             gestures.reset("interrupt")
             dragging = false
         }
@@ -148,7 +152,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     fun handlePadActions(actions: List<PadAction>) {
         runSafely("trackpad") {
             ensureDisplay()
-            lastPadAt = android.os.SystemClock.uptimeMillis()
             gestures.recoverIfStuck()
             actions.forEach(::handlePadAction)
         }
@@ -167,6 +170,44 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     }
 
     fun globalAllApps() = runDisplayAction(DisplayAction.ALL_APPS)
+
+    fun runQuickAction(action: QuickAction): Boolean {
+        return try {
+            ensureDisplay()
+            gestures.recoverIfStuck()
+            val delivered = quickActions.perform(
+                action = action,
+                displayId = targetDisplayId,
+                cursorX = cursor.x,
+                cursorY = cursor.y,
+                displayWidth = bounds.width,
+                displayHeight = bounds.height,
+                togglePhoneKeyboard = { togglePhoneKeyboard() },
+            )
+            if (!delivered) showActionFailed()
+            delivered
+        } catch (error: RuntimeException) {
+            android.util.Log.w("DexPointerService", "Quick action $action failed", error)
+            gestures.reset("quick action")
+            recoverPointer()
+            showActionFailed()
+            false
+        }
+    }
+
+    fun cancelActiveDrag() {
+        runSafely("cancel drag") {
+            if (dragging) endDrag()
+        }
+    }
+
+    private fun togglePhoneKeyboard() {
+        settings = store.update { it.copy(phoneKeyboard = !it.phoneKeyboard) }
+        if (!settings.phoneKeyboard) {
+            textBridge.clear()
+            PointerRuntime.trackpad?.onPhoneTextFocus(false, "")
+        }
+    }
 
     fun commitPhoneText(text: String): Boolean {
         return runCatching { textBridge.replaceText(text) }.getOrDefault(false)
@@ -335,18 +376,28 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
 
     private fun ensureDisplay() {
         val live = displays.display(targetDisplayId)
-        if (live == null || !overlays.isAttached() || overlays.displayId != targetDisplayId) {
+        if (live == null) {
+            if (dragging) endDrag()
+            rebindDisplay(keepCursor = true)
+            return
+        }
+        // Rebinding resets gesture dispatch. Do that after a drag ends, not
+        // while the finger is still holding a continued stroke.
+        if (dragging) return
+        if (!overlays.isAttached() || overlays.displayId != targetDisplayId) {
             rebindDisplay(keepCursor = true)
         }
     }
 
     private fun checkHealth() {
-        if (dragging && lastPadAt != 0L &&
-            android.os.SystemClock.uptimeMillis() - lastPadAt >= DRAG_IDLE_MS
-        ) {
-            endDrag()
-        }
         gestures.recoverIfStuck()
+        if (dragging) {
+            if (displays.display(targetDisplayId) == null) {
+                endDrag()
+                rebindDisplay(keepCursor = true)
+            }
+            return
+        }
         val chosen = displays.choose(settings.displayPreference)
         if (chosen == null || displays.display(chosen.id) == null) return
         if (!overlays.isAttached() || overlays.displayId != chosen.id || targetDisplayId != chosen.id) {
@@ -421,8 +472,12 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             block()
         } catch (error: RuntimeException) {
             android.util.Log.w("DexPointerService", "$label failed", error)
-            runCatching { gestures.reset(label) }
-            runCatching { recoverPointer() }
+            if (!dragging) {
+                runCatching { gestures.reset(label) }
+                runCatching { recoverPointer() }
+            } else {
+                runCatching { gestures.holdDrag() }
+            }
             runCatching {
                 Toast.makeText(this, getString(R.string.pointer_recovered), Toast.LENGTH_SHORT).show()
             }

@@ -246,6 +246,65 @@
 
                 <TextView
                     style="@style/SettingsSectionTitle"
+                    android:text="@string/section_buttons" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="8dp"
+                    android:text="@string/setting_buttons_hint"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <TextView
+                    style="@style/SettingsLabel"
+                    android:text="@string/setting_button_slot_1" />
+
+                <Spinner
+                    android:id="@+id/slot0Action"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/SettingsLabel"
+                    android:text="@string/setting_button_slot_2" />
+
+                <Spinner
+                    android:id="@+id/slot1Action"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/SettingsLabel"
+                    android:text="@string/setting_button_slot_3" />
+
+                <Spinner
+                    android:id="@+id/slot2Action"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/SettingsLabel"
+                    android:text="@string/setting_button_slot_4" />
+
+                <Spinner
+                    android:id="@+id/slot3Action"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            style="@style/SettingsCard">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    style="@style/SettingsSectionTitle"
                     android:text="@string/section_feedback" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch

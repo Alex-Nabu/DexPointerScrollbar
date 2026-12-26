@@ -49,6 +49,26 @@ class TouchpadGestureRecognizerTest {
     }
 
     @Test
+    fun longHoldDragKeepsEmittingMovesForManySeconds() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        pad.onHoldTick(320)
+        val start = pad.onMove(sample(x = 120f, y = 100f, time = 360))
+        assertEquals(PadActionType.DRAG_START, start.first().type)
+        var time = 360L
+        var x = 120f
+        repeat(30) {
+            time += 400L
+            x += 4f
+            val moved = pad.onMove(sample(x = x, y = 108f, time = time))
+            assertEquals(listOf(PadActionType.DRAG_MOVE), moved.map { it.type })
+        }
+        assertTrue(time - 360L >= 12_000L)
+        val end = pad.onUp(sample(x = x, y = 108f, time = time + 20L))
+        assertEquals(listOf(PadActionType.DRAG_END), end.map { it.type })
+    }
+
+    @Test
     fun holdThenDragStartsClickAndDrag() {
         val pad = recognizer()
         pad.onDown(sample(time = 0))

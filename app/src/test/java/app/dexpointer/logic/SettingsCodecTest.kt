@@ -42,6 +42,12 @@ class SettingsCodecTest {
             cursorStyle = CursorStyle.DOT,
             motionTrail = true,
             phoneKeyboard = true,
+            buttonSlots = listOf(
+                QuickAction.ZOOM_OUT,
+                QuickAction.NOTIFICATIONS,
+                QuickAction.COPY,
+                QuickAction.LOCK_SCREEN,
+            ),
         )
         val decoded = SettingsCodec.decode(SettingsCodec.encode(original))
         assertEquals(original.sanitized(), decoded)

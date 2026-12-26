@@ -32,6 +32,7 @@ data class PointerSettings(
     val cursorStyle: CursorStyle = CursorStyle.ARROW,
     val motionTrail: Boolean = false,
     val phoneKeyboard: Boolean = false,
+    val buttonSlots: List<QuickAction> = QuickAction.DEFAULT_SLOTS,
 ) {
     fun sanitized(): PointerSettings = copy(
         cursorSizeDp = cursorSizeDp.coerceIn(MIN_CURSOR_DP, MAX_CURSOR_DP),
@@ -51,6 +52,7 @@ data class PointerSettings(
             TouchpadGestureRecognizer.MIN_RIGHT_CLICK_HOLD_MS,
             TouchpadGestureRecognizer.MAX_RIGHT_CLICK_HOLD_MS,
         ),
+        buttonSlots = sanitizeSlots(buttonSlots),
     ).let { clean ->
         val minimumRightClick = clean.dragHoldMs + TouchpadGestureRecognizer.MIN_HOLD_GAP_MS
         if (clean.rightClickHoldMs >= minimumRightClick) {
@@ -63,6 +65,12 @@ data class PointerSettings(
     }
 
     companion object {
+        fun sanitizeSlots(slots: List<QuickAction>): List<QuickAction> {
+            return List(QuickAction.DEFAULT_SLOTS.size) { index ->
+                slots.getOrNull(index) ?: QuickAction.DEFAULT_SLOTS[index]
+            }
+        }
+
         const val DEFAULT_CURSOR_COLOR: Int = 0xFF111111.toInt()
         const val DEFAULT_CURSOR_OUTLINE: Int = 0xFFFFFFFF.toInt()
         const val LEGACY_DEFAULT_CURSOR_COLOR: Int = 0xFFFFFFFF.toInt()

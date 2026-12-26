@@ -38,10 +38,7 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         store.register(this)
         PointerRuntime.trackpad = this
 
-        findViewById<Button>(R.id.btnBack).setOnClickListener { runDisplayAction { it.globalBack() } }
-        findViewById<Button>(R.id.btnHome).setOnClickListener { runDisplayAction { it.globalHome() } }
-        findViewById<Button>(R.id.btnRecents).setOnClickListener { runDisplayAction { it.globalRecents() } }
-        findViewById<Button>(R.id.btnClose).setOnClickListener { runDisplayAction { it.globalClose() } }
+        bindButtons()
         phoneInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -51,6 +48,11 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             }
         })
         refreshStatus()
+    }
+
+    override fun onPause() {
+        PointerRuntime.service?.cancelActiveDrag()
+        super.onPause()
     }
 
     override fun onResume() {
@@ -69,6 +71,7 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         runOnUiThread {
             trackpad.bind(store.load())
+            bindButtons()
             if (store.load().phoneKeyboard.not()) onPhoneTextFocus(false, "")
             refreshStatus()
         }
@@ -100,6 +103,18 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
             val imm = getSystemService(InputMethodManager::class.java)
             imm.hideSoftInputFromWindow(phoneInput.windowToken, 0)
+        }
+    }
+
+    private fun bindButtons() {
+        val slots = store.load().buttonSlots
+        val ids = intArrayOf(R.id.btnSlot0, R.id.btnSlot1, R.id.btnSlot2, R.id.btnSlot3)
+        ids.forEachIndexed { index, id ->
+            val action = slots[index]
+            findViewById<Button>(id).apply {
+                text = action.shortLabel()
+                setOnClickListener { runDisplayAction { service -> service.runQuickAction(action) } }
+            }
         }
     }
 
