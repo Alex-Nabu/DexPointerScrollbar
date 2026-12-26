@@ -315,7 +315,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
             finishWindowBarSwipe(token, displayId, x, endY, "cancelled")
         }
         windowBarTimeout = timeout
-        handler.postDelayed(timeout, WindowBarSwipe.DURATION_MS + CALLBACK_SLACK_MS)
+        handler.postDelayed(timeout, WindowBarSwipe.CALLBACK_TIMEOUT_MS)
     }
 
     private fun finishWindowBarSwipe(
@@ -392,6 +392,10 @@ class GestureDispatcher(private val service: AccessibilityService) {
         // A held drag is supposed to stay down, including across the click
         // timeout and across many seconds with no movement.
         if (drag.active || endAfterSegment) return
+        // The window-bar stroke lasts 600 ms. The 900 ms dispatch timeout is
+        // too close to that duration, so leave the stroke alone until its own
+        // callback timeout.
+        if (windowBarToken != 0) return
         if (dragStroke != null || gate.isStuck(SystemClock.uptimeMillis(), STUCK_MS) || scrollStuck()) {
             reset("timeout")
         }
@@ -428,7 +432,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
     }
 
     private val timeoutRunnable = Runnable {
-        if (drag.active || endAfterSegment) return@Runnable
+        if (drag.active || endAfterSegment || windowBarToken != 0) return@Runnable
         if (dragStroke != null || gate.isStuck(SystemClock.uptimeMillis(), STUCK_MS) || scrollStuck()) {
             reset("callback timeout")
         }

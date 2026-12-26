@@ -116,15 +116,15 @@ The earlier right-edge stop came from a wheel overlay on the pointer display and
 
 On One UI 8 DeX, a fullscreen or maximized window can hide its caption. A real mouse brings that bar back by hovering the top edge. The caption is not exposed to `getWindowsOnAllDisplays()`, the overlay cursor does not generate `SOURCE_MOUSE` hover, and a normal app cannot call `InputManager.injectInputEvent`. A mouse-source move to the top edge and `KEYCODE_ESCAPE` did nothing on the test device.
 
-Round 13 tested a Galaxy S23+ on One UI 8 with an app in DeX immersive fullscreen on XREAL glasses (display id 159, 1920×1080). This adb command did reveal the hidden window bar:
+Round 13 tested a Galaxy S23+ on One UI 8 with an app in DeX immersive fullscreen on XREAL glasses (display id 159, 1920×1080). A first adb swipe, `input touchscreen -d 159 swipe 960 0 960 250 150`, revealed the hidden window bar once. Round 14 retested one gesture at a time. That fast swipe did not reveal the bar reliably, and a mouse move to the top edge did not either. This slower, longer stroke did reveal the bar twice in a row:
 
 ```bash
-adb shell input touchscreen -d 159 swipe 960 0 960 250 150
+adb shell input touchscreen -d 159 swipe 960 0 960 600 600
 ```
 
-That is one touch stroke from the top center, starting at y = 0, down to y = 250, over 150 ms. Round 11 had tried an exit chain of caption clicks, a maximize-menu long-click, top-edge swipes, and a Back fallback. That chain clicked unrelated nodes and scrolled the page, so it did not show whether the plain swipe alone works through `dispatchGesture`. Round 12 removed the chain. Round 13 puts back only the single swipe, sent with `dispatchGesture` and `GestureDescription.Builder().setDisplayId`.
+That is one touch stroke from the top center, starting at y = 0, down to y = 600, over 600 ms. Round 11 had tried an exit chain of caption clicks, a maximize-menu long-click, top-edge swipes, and a Back fallback. That chain clicked unrelated nodes and scrolled the page. Round 12 removed the chain. The app sends only the single slow stroke, with `dispatchGesture` and `GestureDescription.Builder().setDisplayId`.
 
-The assignable trackpad action **Show window bar** runs that swipe and nothing else: no node click, no extra swipe, and no Back. It is not on the default Close, Home, Back, Recents row. Before the stroke, any in-progress drag or continued stroke is finished. After the stroke, gesture dispatch state is reset. On a 1920×1080 display the path is `(960, 0)` to `(960, 250)`. Other sizes keep the same proportions: x is `displayWidth / 2`, the start y is exactly 0, and the end y is `round(250 * displayHeight / 1080)`. Duration is 150 ms and start time is 0.
+The assignable trackpad action **Show window bar** runs that swipe and nothing else: no node click, no extra swipe, and no Back. It is not on the default Close, Home, Back, Recents row. Before the stroke, any in-progress drag or continued stroke is finished. After the stroke, gesture dispatch state is reset. On a 1920×1080 display the path is `(960, 0)` to `(960, 600)`. Other sizes keep the same proportions: x is `displayWidth / 2`, the start y is exactly 0, and the end y is `round(600 * displayHeight / 1080)`. Duration is 600 ms and start time is 0. The usual 900 ms dispatch timeout does not cancel this stroke. The window-bar callback timeout is 1800 ms, and the stuck-gesture watchdog leaves the stroke alone until that timeout.
 
 Settings has **Show window bar at top edge**, off by default. When it is on and the cursor stays at y = 0 on the external display for about 500 ms, the same single swipe runs once per arrival at the edge. The swipe is skipped when the focused window does not fill the display.
 

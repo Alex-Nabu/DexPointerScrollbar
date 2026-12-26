@@ -3,14 +3,16 @@ package app.dexpointer.logic
 import kotlin.math.round
 
 /**
- * Geometry for the single top-edge swipe that revealed the DeX window bar
- * on a 1920x1080 display: from y = 0 down to y = 250 over 150 ms.
+ * Geometry for the single top-edge swipe that reliably revealed the DeX
+ * window bar on a 1920x1080 display: from y = 0 down to y = 600 over 600 ms.
  */
 object WindowBarSwipe {
-    const val DURATION_MS = 150L
+    const val DURATION_MS = 600L
     const val TOP_DWELL_MS = 500L
+    /** Longer than the 900 ms dispatch timeout, with room for a late callback. */
+    const val CALLBACK_TIMEOUT_MS = 1_800L
     private const val REFERENCE_HEIGHT = 1080f
-    private const val REFERENCE_END_Y = 250f
+    private const val REFERENCE_END_Y = 600f
 
     fun startX(displayWidth: Float): Float = displayWidth / 2f
 
