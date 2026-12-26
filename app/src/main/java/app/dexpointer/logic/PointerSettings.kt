@@ -29,6 +29,8 @@ data class PointerSettings(
     val trackpadScrollSpeed: Float = ScrollSpeed.DEFAULT,
     val dragHoldMs: Long = TouchpadGestureRecognizer.DEFAULT_DRAG_HOLD_MS,
     val rightClickHoldMs: Long = TouchpadGestureRecognizer.DEFAULT_RIGHT_CLICK_HOLD_MS,
+    val cursorStyle: CursorStyle = CursorStyle.ARROW,
+    val motionTrail: Boolean = false,
 ) {
     fun sanitized(): PointerSettings = copy(
         cursorSizeDp = cursorSizeDp.coerceIn(MIN_CURSOR_DP, MAX_CURSOR_DP),

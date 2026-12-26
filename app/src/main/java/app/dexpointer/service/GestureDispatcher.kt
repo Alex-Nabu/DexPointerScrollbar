@@ -186,6 +186,24 @@ class GestureDispatcher(private val service: AccessibilityService) {
         service.dispatchGesture(builder.build(), null, null)
     }
 
+    /**
+     * Touch swipe inward from the top or bottom edge of [displayId].
+     * Used when mouse hover cannot be injected. On a maximized DeX window this
+     * is the public path that can show the transient status bar, and with it
+     * the hidden caption. It is a touch gesture, not a hover.
+     */
+    fun edgeSwipe(top: Boolean, displayId: Int, width: Float, height: Float, anchorX: Float) {
+        if (width < 16f || height < 16f) return
+        val x = anchorX.coerceIn(8f, width - 8f)
+        val startY = if (top) 1f else height - 2f
+        val endY = if (top) 84f.coerceAtMost(height - 8f) else (height - 84f).coerceAtLeast(8f)
+        val path = Path().apply {
+            moveTo(x, startY)
+            lineTo(x, endY)
+        }
+        dispatch(path, EDGE_SWIPE_MS, displayId, null)
+    }
+
     fun appSwitch(forward: Boolean, displayId: Int, width: Float, height: Float) {
         val y = height * 0.5f
         val startX = if (forward) width * 0.78f else width * 0.22f
@@ -236,7 +254,12 @@ class GestureDispatcher(private val service: AccessibilityService) {
         } else {
             service.windows.orEmpty()
         }
-        val focused = windows.firstOrNull { it.isFocused } ?: windows.firstOrNull { it.isActive } ?: windows.firstOrNull()
+        val usable = windows.filter { window ->
+            window.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+        }
+        val focused = usable.firstOrNull { it.isFocused }
+            ?: usable.firstOrNull { it.isActive }
+            ?: usable.firstOrNull()
         return focused?.root
     }
 
@@ -258,5 +281,6 @@ class GestureDispatcher(private val service: AccessibilityService) {
         private const val LONG_PRESS_MS = 650L
         private const val SCROLL_MS = 56L
         private const val ZOOM_MS = 160L
+        private const val EDGE_SWIPE_MS = 140L
     }
 }

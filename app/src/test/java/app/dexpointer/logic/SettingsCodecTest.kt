@@ -13,6 +13,8 @@ class SettingsCodecTest {
         assertEquals(PointerSettings.DEFAULT_CURSOR_COLOR, defaults.cursorColor)
         assertEquals(0xFF111111.toInt(), defaults.cursorColor)
         assertEquals(24f, defaults.cursorSizeDp, 0.01f)
+        assertEquals(CursorStyle.ARROW, defaults.cursorStyle)
+        assertFalse(defaults.motionTrail)
         assertTrue(defaults.hapticsEnabled)
     }
 
@@ -36,6 +38,8 @@ class SettingsCodecTest {
             trackpadScrollSpeed = 0.8f,
             dragHoldMs = 280L,
             rightClickHoldMs = 1100L,
+            cursorStyle = CursorStyle.DOT,
+            motionTrail = true,
         )
         val decoded = SettingsCodec.decode(SettingsCodec.encode(original))
         assertEquals(original.sanitized(), decoded)

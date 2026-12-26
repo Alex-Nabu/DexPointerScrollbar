@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">DeX Pointer</string>
     <string name="accessibility_summary">Draws a mouse pointer and turns the phone into a DeX-style touchpad.</string>
-    <string name="accessibility_description">DeX Pointer uses accessibility access to draw a cursor on the phone or a Samsung DeX display and to tap, drag, and scroll at that cursor. It does not send screen content off the device. Window content is read only to deliver a right click and to show a hand pointer over links and clickable items.</string>
+    <string name="accessibility_description">DeX Pointer uses accessibility access to draw a cursor on the phone or a Samsung DeX display and to tap, drag, and scroll at that cursor. It does not send screen content off the device. Window content is read to deliver a right click, to show a hand pointer over links and clickable items, and to send Back, Home, Recents, and Notifications to the DeX display the cursor is on.</string>
     <string name="notification_channel">Pointer controls</string>
     <string name="notification_channel_desc">Show or hide the DeX Pointer cursor</string>
     <string name="notification_text">Pointer on %1$s</string>
@@ -51,6 +51,11 @@
     <string name="display_phone">Phone screen</string>
     <string name="display_external">External display</string>
     <string name="setting_color">Cursor color</string>
+    <string name="setting_pointer_style">Pointer style</string>
+    <string name="style_arrow">DeX arrow</string>
+    <string name="style_dot">Dot</string>
+    <string name="setting_motion_trail">Motion trail</string>
+    <string name="trackpad_action_failed">Could not send that action to %1$s.</string>
     <string name="setting_wheel_scroll">Scroll wheel speed: %1$.2f</string>
     <string name="setting_trackpad_scroll">Two-finger scroll speed: %1$.2f</string>
 </resources>

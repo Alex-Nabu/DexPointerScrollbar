@@ -22,11 +22,11 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         trackpad.bind(store.load())
         store.register(this)
 
-        findViewById<Button>(R.id.btnBack).setOnClickListener { PointerRuntime.service?.globalBack() }
-        findViewById<Button>(R.id.btnHome).setOnClickListener { PointerRuntime.service?.globalHome() }
-        findViewById<Button>(R.id.btnRecents).setOnClickListener { PointerRuntime.service?.globalRecents() }
+        findViewById<Button>(R.id.btnBack).setOnClickListener { runDisplayAction { it.globalBack() } }
+        findViewById<Button>(R.id.btnHome).setOnClickListener { runDisplayAction { it.globalHome() } }
+        findViewById<Button>(R.id.btnRecents).setOnClickListener { runDisplayAction { it.globalRecents() } }
         findViewById<Button>(R.id.btnNotifications).setOnClickListener {
-            PointerRuntime.service?.globalNotifications()
+            runDisplayAction { it.globalNotifications() }
         }
         refreshStatus()
     }
@@ -44,6 +44,21 @@ class TrackpadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         runOnUiThread {
             trackpad.bind(store.load())
+            refreshStatus()
+        }
+    }
+
+    private fun runDisplayAction(action: (app.dexpointer.service.PointerAccessibilityService) -> Boolean) {
+        val service = PointerRuntime.service
+        if (service == null) {
+            refreshStatus()
+            return
+        }
+        val delivered = action(service)
+        if (!delivered) {
+            findViewById<TextView>(R.id.trackpadStatus).text =
+                getString(R.string.trackpad_action_failed, service.currentDisplayName())
+        } else {
             refreshStatus()
         }
     }

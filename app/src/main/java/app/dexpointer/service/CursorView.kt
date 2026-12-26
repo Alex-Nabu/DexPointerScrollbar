@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
+import app.dexpointer.logic.CursorStyle
 import app.dexpointer.logic.PointerSettings
 
 enum class PointerKind {
@@ -13,8 +14,11 @@ enum class PointerKind {
 }
 
 /**
- * Original pointer art modeled on the current DeX mouse cursor:
- * black arrow or hand, white outline, hotspot at the tip.
+ * Two pointer styles:
+ * - ARROW: thick tailless arrow head, black with a white outline by default.
+ * - DOT: circle with a soft shadow. Hover grows the ring.
+ * Over links and clickable items the arrow becomes a pointing hand, and the
+ * dot grows a second ring.
  */
 class CursorView(context: Context) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -27,9 +31,15 @@ class CursorView(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
         color = PointerSettings.DEFAULT_CURSOR_OUTLINE
     }
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0x66000000
+    }
     private val path = Path()
     private var pressed = false
     private var kind = PointerKind.ARROW
+    private var style = CursorStyle.ARROW
+    private var hovering = false
 
     fun setCursorColor(color: Int) {
         fill.color = color
@@ -41,34 +51,58 @@ class CursorView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun setCursorStyle(style: CursorStyle) {
+        if (this.style == style) return
+        this.style = style
+        invalidate()
+    }
+
+    fun cursorStyle(): CursorStyle = style
+
     fun setPressedState(pressed: Boolean) {
         this.pressed = pressed
         invalidate()
     }
 
     fun setPointerKind(kind: PointerKind) {
-        if (this.kind == kind) return
+        val nextHover = kind == PointerKind.HAND
+        if (this.kind == kind && hovering == nextHover) return
         this.kind = kind
+        hovering = nextHover
         invalidate()
     }
 
     fun pointerKind(): PointerKind = kind
 
-    fun hotspotXFraction(): Float = if (kind == PointerKind.HAND) HAND_HOTSPOT_X else ARROW_HOTSPOT_X
-    fun hotspotYFraction(): Float = if (kind == PointerKind.HAND) HAND_HOTSPOT_Y else ARROW_HOTSPOT_Y
+    fun hotspotXFraction(): Float = when {
+        style == CursorStyle.DOT -> DOT_HOTSPOT
+        kind == PointerKind.HAND -> HAND_HOTSPOT_X
+        else -> ARROW_HOTSPOT_X
+    }
+
+    fun hotspotYFraction(): Float = when {
+        style == CursorStyle.DOT -> DOT_HOTSPOT
+        kind == PointerKind.HAND -> HAND_HOTSPOT_Y
+        else -> ARROW_HOTSPOT_Y
+    }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat().coerceAtLeast(1f)
         val h = height.toFloat().coerceAtLeast(1f)
-        stroke.strokeWidth = (w * 0.07f).coerceIn(1.6f, 3.4f)
-        path.reset()
-        if (kind == PointerKind.HAND) {
+        stroke.strokeWidth = (w * 0.08f).coerceIn(1.8f, 4.2f)
+        if (style == CursorStyle.DOT) {
+            drawDot(canvas, w, h)
+        } else if (kind == PointerKind.HAND) {
+            path.reset()
             drawHand(w, h)
+            canvas.drawPath(path, fill)
+            canvas.drawPath(path, stroke)
         } else {
-            drawArrow(w, h)
+            path.reset()
+            drawArrowHead(w, h)
+            canvas.drawPath(path, fill)
+            canvas.drawPath(path, stroke)
         }
-        canvas.drawPath(path, fill)
-        canvas.drawPath(path, stroke)
         if (pressed) {
             stroke.alpha = 180
             canvas.drawCircle(w * hotspotXFraction(), h * hotspotYFraction(), w * 0.08f, stroke)
@@ -76,19 +110,28 @@ class CursorView(context: Context) : View(context) {
         }
     }
 
-    private fun drawArrow(w: Float, h: Float) {
-        path.moveTo(w * 0.08f, h * 0.05f)
-        path.lineTo(w * 0.08f, h * 0.78f)
-        path.lineTo(w * 0.28f, h * 0.60f)
-        path.lineTo(w * 0.42f, h * 0.92f)
-        path.lineTo(w * 0.54f, h * 0.86f)
-        path.lineTo(w * 0.39f, h * 0.55f)
-        path.lineTo(w * 0.68f, h * 0.55f)
+    private fun drawArrowHead(w: Float, h: Float) {
+        // Chunky arrow head with no stem. Tip is the hotspot.
+        path.moveTo(w * 0.10f, h * 0.08f)
+        path.lineTo(w * 0.10f, h * 0.78f)
+        path.lineTo(w * 0.34f, h * 0.58f)
+        path.lineTo(w * 0.78f, h * 0.78f)
         path.close()
     }
 
+    private fun drawDot(canvas: Canvas, w: Float, h: Float) {
+        val cx = w * DOT_HOTSPOT
+        val cy = h * DOT_HOTSPOT
+        val radius = if (hovering) w * 0.30f else w * 0.22f
+        canvas.drawCircle(cx + w * 0.04f, cy + h * 0.05f, radius, shadow)
+        canvas.drawCircle(cx, cy, radius, fill)
+        canvas.drawCircle(cx, cy, radius, stroke)
+        if (hovering) {
+            canvas.drawCircle(cx, cy, radius + w * 0.08f, stroke)
+        }
+    }
+
     private fun drawHand(w: Float, h: Float) {
-        // Pointing finger, with the fingertip at the hotspot.
         path.moveTo(w * 0.46f, h * 0.06f)
         path.cubicTo(w * 0.46f, h * 0.02f, w * 0.58f, h * 0.02f, w * 0.58f, h * 0.08f)
         path.lineTo(w * 0.58f, h * 0.40f)
@@ -119,8 +162,9 @@ class CursorView(context: Context) : View(context) {
     }
 
     companion object {
-        const val ARROW_HOTSPOT_X = 0.08f
-        const val ARROW_HOTSPOT_Y = 0.05f
+        const val ARROW_HOTSPOT_X = 0.10f
+        const val ARROW_HOTSPOT_Y = 0.08f
+        const val DOT_HOTSPOT = 0.50f
         const val HAND_HOTSPOT_X = 0.52f
         const val HAND_HOTSPOT_Y = 0.06f
     }

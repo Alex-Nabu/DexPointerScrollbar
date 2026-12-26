@@ -23,6 +23,8 @@ object SettingsCodec {
     const val KEY_DRAG_HOLD = "drag_hold_ms"
     const val KEY_RIGHT_CLICK_HOLD = "right_click_hold_ms"
     const val KEY_CURSOR_STYLE = "cursor_style_version"
+    const val KEY_POINTER_STYLE = "pointer_style"
+    const val KEY_MOTION_TRAIL = "motion_trail"
 
     fun encode(settings: PointerSettings): Map<String, String> {
         val clean = settings.sanitized()
@@ -45,6 +47,8 @@ object SettingsCodec {
             KEY_DRAG_HOLD to clean.dragHoldMs.toString(),
             KEY_RIGHT_CLICK_HOLD to clean.rightClickHoldMs.toString(),
             KEY_CURSOR_STYLE to CURSOR_STYLE_VERSION,
+            KEY_POINTER_STYLE to clean.cursorStyle.name,
+            KEY_MOTION_TRAIL to clean.motionTrail.toString(),
         )
     }
 
@@ -68,6 +72,8 @@ object SettingsCodec {
             trackpadScrollSpeed = values[KEY_TRACKPAD_SCROLL_SPEED].toFloatOr(defaults.trackpadScrollSpeed),
             dragHoldMs = values[KEY_DRAG_HOLD].toLongOr(defaults.dragHoldMs),
             rightClickHoldMs = values[KEY_RIGHT_CLICK_HOLD].toLongOr(defaults.rightClickHoldMs),
+            cursorStyle = values[KEY_POINTER_STYLE].toEnumOr(defaults.cursorStyle),
+            motionTrail = values[KEY_MOTION_TRAIL].toBooleanOr(defaults.motionTrail),
         ).sanitized()
     }
 

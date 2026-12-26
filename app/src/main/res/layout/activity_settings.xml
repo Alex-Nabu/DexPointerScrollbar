@@ -35,6 +35,37 @@
                     android:text="@string/section_pointer" />
 
                 <TextView
+                    style="@style/SettingsLabel"
+                    android:text="@string/setting_pointer_style" />
+
+                <RadioGroup
+                    android:id="@+id/pointerStyleGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/styleArrow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/style_arrow" />
+
+                    <RadioButton
+                        android:id="@+id/styleDot"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:text="@string/style_dot" />
+                </RadioGroup>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchMotionTrail"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/setting_motion_trail" />
+
+                <TextView
                     android:id="@+id/labelCursorSize"
                     style="@style/SettingsLabel" />
 

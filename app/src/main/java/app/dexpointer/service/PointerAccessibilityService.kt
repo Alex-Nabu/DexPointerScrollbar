@@ -12,6 +12,7 @@ import app.dexpointer.data.SettingsStore
 import app.dexpointer.haptics.HapticPlayer
 import app.dexpointer.logic.CursorMath
 import app.dexpointer.logic.CursorPoint
+import app.dexpointer.logic.DisplayAction
 import app.dexpointer.logic.DisplayBounds
 import app.dexpointer.logic.PadAction
 import app.dexpointer.logic.PadActionType
@@ -25,6 +26,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private lateinit var gestures: GestureDispatcher
     private lateinit var overlays: OverlayHost
     private lateinit var displays: DisplayTracker
+    private lateinit var displayActions: DisplayActions
+    private lateinit var edgeReveal: EdgeRevealController
     private val handler = Handler(Looper.getMainLooper())
 
     private var settings = PointerSettings()
@@ -47,6 +50,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         gestures = GestureDispatcher(this)
         overlays = OverlayHost(this)
         displays = DisplayTracker(this) { handler.post { rebindDisplay(keepCursor = true) } }
+        displayActions = DisplayActions(this, gestures)
+        edgeReveal = EdgeRevealController(handler, MouseHoverInjector(this), gestures)
         settings = store.load()
         store.register(this)
         displays.start()
@@ -65,6 +70,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        if (::edgeReveal.isInitialized) edgeReveal.reset()
         if (::displays.isInitialized) displays.stop()
         if (::store.isInitialized) store.unregister(this)
         if (::overlays.isInitialized) overlays.detach()
@@ -109,22 +115,20 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         actions.forEach(::handlePadAction)
     }
 
-    fun globalBack() = performGlobalAction(GLOBAL_ACTION_BACK)
-    fun globalHome() = performGlobalAction(GLOBAL_ACTION_HOME)
-    fun globalRecents() = performGlobalAction(GLOBAL_ACTION_RECENTS)
-    fun globalNotifications() = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+    fun globalBack() = runDisplayAction(DisplayAction.BACK)
+    fun globalHome() = runDisplayAction(DisplayAction.HOME)
+    fun globalRecents() = runDisplayAction(DisplayAction.RECENTS)
+    fun globalNotifications() = runDisplayAction(DisplayAction.NOTIFICATIONS)
 
     fun scrollFromSidebar(delta: Float, fingerDelta: Float = delta) {
         val scaled = app.dexpointer.logic.ScrollSpeed.apply(delta, settings.wheelScrollSpeed)
         scrollBy(0f, scaled, fromSidebar = true, hapticDelta = fingerDelta)
     }
 
-    fun globalAllApps() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            performGlobalAction(GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS)
-        } else {
-            performGlobalAction(GLOBAL_ACTION_RECENTS)
-        }
+    fun globalAllApps() = runDisplayAction(DisplayAction.ALL_APPS)
+
+    private fun runDisplayAction(action: DisplayAction): Boolean {
+        return displayActions.perform(action, targetDisplayId, bounds.width, bounds.height)
     }
 
     private fun handlePadAction(action: PadAction) {
@@ -187,6 +191,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             bounds = bounds,
         )
         overlays.moveCursor(cursor)
+        edgeReveal.onCursor(cursor, bounds, targetDisplayId, dragging)
     }
 
     private fun click() {
@@ -261,7 +266,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         bounds = newBounds
         targetDisplayId = chosen.id
         targetDisplayName = chosen.name.ifBlank { "Display ${chosen.id}" }
-        overlays.attach(display, settings, cursor)
+        edgeReveal.reset()
+        overlays.attach(display, settings, cursor, bounds)
         refreshNotification()
         scheduleAutoHide()
     }

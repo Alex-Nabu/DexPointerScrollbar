@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import app.dexpointer.R
 import app.dexpointer.data.SettingsStore
+import app.dexpointer.logic.CursorStyle
 import app.dexpointer.logic.DisplayPreference
 import app.dexpointer.logic.PointerSettings
 import app.dexpointer.logic.ScrollSpeed
@@ -55,6 +56,10 @@ class SettingsActivity : AppCompatActivity() {
         )
         findViewById<MaterialSwitch>(R.id.switchHaptics).isChecked = settings.hapticsEnabled
         findViewById<MaterialSwitch>(R.id.switchNaturalScroll).isChecked = settings.naturalScroll
+        findViewById<MaterialSwitch>(R.id.switchMotionTrail).isChecked = settings.motionTrail
+        findViewById<RadioGroup>(R.id.pointerStyleGroup).check(
+            if (settings.cursorStyle == CursorStyle.DOT) R.id.styleDot else R.id.styleArrow,
+        )
         findViewById<RadioGroup>(R.id.sidebarSideGroup).check(
             if (settings.sidebarSide == SidebarSide.LEFT) R.id.sideLeft else R.id.sideRight,
         )
@@ -84,7 +89,9 @@ class SettingsActivity : AppCompatActivity() {
         listen(R.id.seekColor) { saveFromUi() }
         findViewById<MaterialSwitch>(R.id.switchHaptics).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<MaterialSwitch>(R.id.switchNaturalScroll).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        findViewById<MaterialSwitch>(R.id.switchMotionTrail).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.sidebarSideGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        findViewById<RadioGroup>(R.id.pointerStyleGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.displayGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
     }
 
@@ -104,6 +111,12 @@ class SettingsActivity : AppCompatActivity() {
             autoHideMs = findViewById<SeekBar>(R.id.seekAutoHide).progress * 1000L,
             hapticsEnabled = findViewById<MaterialSwitch>(R.id.switchHaptics).isChecked,
             naturalScroll = findViewById<MaterialSwitch>(R.id.switchNaturalScroll).isChecked,
+            motionTrail = findViewById<MaterialSwitch>(R.id.switchMotionTrail).isChecked,
+            cursorStyle = if (findViewById<RadioGroup>(R.id.pointerStyleGroup).checkedRadioButtonId == R.id.styleDot) {
+                CursorStyle.DOT
+            } else {
+                CursorStyle.ARROW
+            },
             wheelScrollSpeed = valueOf(R.id.seekWheelScroll, ScrollSpeed.MIN, ScrollSpeed.MAX),
             trackpadScrollSpeed = valueOf(R.id.seekTrackpadScroll, ScrollSpeed.MIN, ScrollSpeed.MAX),
             dragHoldMs = valueOf(

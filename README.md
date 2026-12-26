@@ -2,7 +2,7 @@
 
 DeX Pointer is a native Android mouse for the phone screen and for Samsung DeX. It draws its own cursor, turns the phone into a touchpad, and adds a haptic scroll wheel on either edge. It is an independent app with its own name and artwork.
 
-The pointer defaults to the current DeX-style cursor: a black arrow with a white outline, tip as the hotspot. Over a link or clickable item it changes to an original pointing-hand icon. Size and color stay adjustable in Settings.
+The pointer defaults to a thick DeX-style arrow head with no stem: black, with a white outline, and the tip as the hotspot. Settings can switch that to a dot cursor, a circle with a soft shadow. Over a link or clickable item the arrow changes to an original pointing-hand icon, and the dot grows a second ring. Size and color stay adjustable in Settings. An optional motion trail can be turned on in Settings.
 
 ## Features
 
@@ -22,7 +22,8 @@ The pointer defaults to the current DeX-style cursor: a black arrow with a white
   - Four-finger tap opens the Apps screen on Android 12 and later.
 - Scroll wheel on the phone trackpad, on the left or right edge. The default side is the right. The wheel is not drawn on the DeX or external display. Press the wheel, then drag up or down to keep scrolling, including after a pause. The wheel ticks with haptic feedback. Tapping the wheel does nothing.
 - Hold timing: the first vibration means drag mode is ready, and moving then click-and-drags. Holding still longer right-clicks and gives two vibrations. Both hold times are adjustable in Settings, and the right-click hold stays longer than the drag hold.
-- Settings for cursor size, cursor color, speed, acceleration, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, and which display the pointer uses. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
+- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, and which display the pointer uses. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
+- The cursor is drawn on a Choreographer frame loop. The overlay window stays put, and the cursor view moves with translation. The overlay asks the display for its highest refresh rate at the current resolution.
 - Material 3 screens with dynamic color on Android 12 and later, and a light or dark fallback theme.
 - Onboarding that opens Accessibility settings and explains restricted settings for sideloaded installs.
 - Persistent notification and Quick Settings tile to show or hide the pointer.
@@ -92,6 +93,29 @@ On Samsung DeX, a right click is commonly delivered as that kind of long-press o
 
 The earlier right-edge stop came from a wheel overlay on the pointer display and from display size being read as the phone panel. The cursor now uses the external display's own size. The scroll wheel is only on the phone trackpad, so the DeX display has no wheel overlay. Press the phone wheel, pause if you want, then drag up or down to keep scrolling.
 
+### Maximized-window caption and taskbar
+
+On One UI 8 DeX, a maximized app window hides its caption bar. The caption comes back when the mouse pointer hovers at the top edge. That is separate from true immersive fullscreen, where the caption stays hidden until immersive mode ends. A hidden DeX taskbar likewise comes back when the pointer hovers at the bottom edge.
+
+The overlay cursor does not generate those mouse hover events by itself. `dispatchGesture` injects touch, not `SOURCE_MOUSE` hover, and a normal app cannot call `InputManager.injectInputEvent`.
+
+When the cursor parks on the top or bottom edge of a DeX display, DeX Pointer does this:
+
+1. The cursor overlay is a full-display window with `FLAG_NOT_TOUCHABLE`, so it does not own the edge strip.
+2. It tries to inject a mouse hover at `y = 0` or at the bottom edge. That call is not part of the public SDK and needs the signature permission `INJECT_EVENTS`, so it fails on a normal install.
+3. If hover injection is unavailable, it sends a short swipe inward from that edge on the same display, using `GestureDescription.setDisplayId`. On AOSP desktop mode, a top-edge swipe shows the transient status bar, and a maximized window shows its caption while that status bar is visible. A bottom-edge swipe is the touch equivalent of unstashing the taskbar.
+
+Limits:
+
+- The fallback is a touch swipe, not a hover. Samsung can ignore it, delay it, or treat a top swipe as the notification shade.
+- The swipe can also reach the app under the edge if the system does not consume it.
+- True immersive fullscreen is outside this path. The reveal is aimed at maximized windows whose caption auto-hides.
+- This has to be confirmed on the phone. The build machine has no DeX display.
+
+### Trackpad buttons on DeX
+
+Back, Home, Recents, and Notifications use `performGlobalAction` only while the cursor is on the phone. That API has no display id and otherwise acts on the phone. While the cursor is on a DeX display, the service looks through `windowsOnAllDisplays` for that display's system controls and clicks the matching Back, Home, Recents, Notifications, or Apps node. If Home is missing, it launches the Home intent on that display. If Notifications is missing, it swipes down from the top of that display. If no DeX control is found, the button does not fall back to the phone.
+
 ### DeX limitations
 
 - If a Bluetooth or USB mouse is connected, DeX also draws the system pointer. The DeX Pointer cursor is a separate overlay.
@@ -113,6 +137,6 @@ The earlier right-edge stop came from a wheel overlay on the pointer display and
 
 ## Project layout
 
-- `app/src/main/java/app/dexpointer/logic` — cursor math, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
-- `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, and gesture injection.
+- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
+- `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, and edge reveal.
 - `app/src/test` — unit tests for the non-UI logic.
