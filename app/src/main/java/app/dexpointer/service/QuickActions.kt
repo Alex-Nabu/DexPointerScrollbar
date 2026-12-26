@@ -15,7 +15,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import app.dexpointer.logic.DisplayAction
 import app.dexpointer.logic.QuickAction
-import app.dexpointer.logic.WindowBarMethod
 import java.util.concurrent.Executors
 
 /**
@@ -38,7 +37,6 @@ class QuickActions(
         displayWidth: Float,
         displayHeight: Float,
         togglePhoneKeyboard: () -> Unit,
-        windowBarMethod: WindowBarMethod,
     ): Boolean {
         return try {
             when (action) {
@@ -69,13 +67,6 @@ class QuickActions(
                     togglePhoneKeyboard()
                     true
                 }
-                QuickAction.SHOW_WINDOW_BAR -> gestures.showWindowBarSwipe(
-                    displayId,
-                    displayWidth,
-                    displayHeight,
-                    cursorX,
-                    windowBarMethod,
-                )
             }
         } catch (error: RuntimeException) {
             Log.w(TAG, "Quick action $action failed on display $displayId", error)

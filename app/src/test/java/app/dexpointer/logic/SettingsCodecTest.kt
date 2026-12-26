@@ -16,10 +16,19 @@ class SettingsCodecTest {
         assertEquals(CursorStyle.ARROW, defaults.cursorStyle)
         assertFalse(defaults.motionTrail)
         assertFalse(defaults.phoneKeyboard)
-        assertFalse(defaults.showWindowBarAtTopEdge)
-        assertEquals(WindowBarMethod.A, defaults.windowBarMethod)
         assertTrue(defaults.hapticsEnabled)
         assertTrue(defaults.invertedScroll)
+    }
+
+    @Test
+    fun removedWindowBarSettingsAreIgnored() {
+        val decoded = SettingsCodec.decode(
+            mapOf(
+                "show_window_bar_at_top_edge" to "true",
+                "window_bar_method" to "G",
+            ),
+        )
+        assertEquals(PointerSettings(), decoded)
     }
 
     @Test
@@ -59,8 +68,6 @@ class SettingsCodecTest {
             cursorStyle = CursorStyle.DOT,
             motionTrail = true,
             phoneKeyboard = true,
-            showWindowBarAtTopEdge = true,
-            windowBarMethod = WindowBarMethod.E,
             buttonSlots = listOf(
                 QuickAction.ZOOM_OUT,
                 QuickAction.NOTIFICATIONS,

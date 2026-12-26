@@ -28,7 +28,7 @@ The pointer defaults to a thick DeX-style arrow head with no stem: black, with a
   - Four-finger tap opens the Apps screen on Android 12 and later.
 - Scroll wheel on the phone trackpad, on the left or right edge. The default side is the right. The wheel is not drawn on the DeX or external display. Press the wheel, then drag up or down to keep scrolling, including after a pause. The wheel ticks with haptic feedback. Tapping the wheel does nothing.
 - Hold timing: the first vibration means drag mode is ready, and moving then click-and-drags. Holding still longer right-clicks and gives two vibrations. Both hold times are adjustable in Settings, and the right-click hold stays longer than the drag hold.
-- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, phone keyboard, show window bar at top edge, window bar method, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, inverted scroll, and which display the pointer uses. Inverted scroll is on by default and reverses both the side wheel and two-finger scrolling. Existing installs move to that default. Trackpad action buttons play a click haptic that follows the haptics switch and strength. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing. Show window bar at top edge is off by default.
+- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, phone keyboard, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, inverted scroll, and which display the pointer uses. Inverted scroll is on by default and reverses both the side wheel and two-finger scrolling. Existing installs move to that default. Trackpad action buttons play a click haptic that follows the haptics switch and strength. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
 - The cursor is drawn on a Choreographer frame loop. The overlay window stays put, and the cursor view moves with translation. The overlay asks the display for its highest refresh rate at the current resolution.
 - Material 3 screens with dynamic color on Android 12 and later, and a light or dark fallback theme.
 - Onboarding that opens Accessibility settings and explains restricted settings for sideloaded installs.
@@ -116,40 +116,31 @@ The earlier right-edge stop came from a wheel overlay on the pointer display and
 
 On One UI 8 DeX, a fullscreen or maximized window can hide its caption. A real mouse brings that bar back by hovering the top edge. The caption is not exposed to `getWindowsOnAllDisplays()`, the overlay cursor does not generate `SOURCE_MOUSE` hover, and a normal app cannot call `InputManager.injectInputEvent`. A mouse-source move to the top edge and `KEYCODE_ESCAPE` did nothing on the test device.
 
-Round 13 tested a Galaxy S23+ on One UI 8 with an app in DeX immersive fullscreen on XREAL glasses (display id 159, 1920×1080). A first adb swipe, `input touchscreen -d 159 swipe 960 0 960 250 150`, revealed the hidden window bar once. Round 14 retested one gesture at a time. That fast swipe did not reveal the bar reliably, and a mouse move to the top edge did not either. This slower, longer stroke did reveal the bar twice in a row:
+The device tests used a Galaxy S23+ on One UI 8 with an app in DeX immersive fullscreen on XREAL glasses (display id 159, 1920×1080). Round 11 tried an exit chain: caption clicks, a maximize-menu long-click, top-edge swipes, and a Back fallback. The caption never appeared in the accessibility tree, the chain clicked unrelated nodes, and the top-edge swipes scrolled the page. Round 12 removed that attempt.
+
+Round 13 saw one adb swipe reveal the bar: `input touchscreen -d 159 swipe 960 0 960 250 150`. Round 14 retested one gesture at a time. That fast swipe did not reveal the bar reliably. This slower, longer stroke did reveal it:
 
 ```bash
 adb shell input touchscreen -d 159 swipe 960 0 960 600 600
 ```
 
-That is one touch stroke from the top center, starting at y = 0, down to y = 600, over 600 ms. Round 11 had tried an exit chain of caption clicks, a maximize-menu long-click, top-edge swipes, and a Back fallback. That chain clicked unrelated nodes and scrolled the page. Round 12 removed the chain. The app sends only the single slow stroke, with `dispatchGesture` and `GestureDescription.Builder().setDisplayId`.
+That is one touch stroke from the top center, starting at y = 0, down to y = 600, over 600 ms. The same path sent with `dispatchGesture` did not reveal the bar. On display 159 the app logged `(960,0)->(960,600)`, `displayId=159`, `completed`, and the caption stayed hidden. The adb swipe still revealed it.
 
-Round 15 found that the same stroke from the app does not reveal the bar. On display 159, `dispatchGesture` logged `(960,0)->(960,600)`, `displayId=159`, `completed`, and the caption stayed hidden. The adb swipe still revealed it. So DeX is treating an accessibility-injected gesture differently from `adb shell input`.
+Accessibility gestures and `adb shell input` are not the same input. `dispatchGesture` is turned into touch events by `MotionEventInjector`. Those events use `SOURCE_TOUCHSCREEN`, but the tool type is `TOOL_TYPE_UNKNOWN`, not `TOOL_TYPE_FINGER`. `adb input touchscreen` uses `TOOL_TYPE_FINGER`. The injector also marks the events untrusted and sets `FLAG_INJECTED_FROM_ACCESSIBILITY`, which becomes `MotionEvent.FLAG_IS_ACCESSIBILITY_EVENT`. A public accessibility service cannot change the source, the tool type, or that flag. DeX ignores those accessibility gestures for the immersive reveal.
 
-AOSP Android 16 research:
+Stock AOSP `SystemGesturesPointerEventListener` reveals transient system bars on a swipe from the top when the pointer starts within 24 dp of the edge, travels more than 24 dp, and finishes within 500 ms. The 600 ms adb stroke that works on this device is already longer than that timeout, so One UI DeX is not using the unmodified AOSP detector. There is no public accessibility action on a task or window that shows the caption or leaves immersive mode. `WindowInsetsController` only affects the caller's own window.
 
-- `dispatchGesture` is turned into touch events by `MotionEventInjector`. Those events use `SOURCE_TOUCHSCREEN`, but the tool type is `TOOL_TYPE_UNKNOWN`, not `TOOL_TYPE_FINGER`. `adb input touchscreen` uses `TOOL_TYPE_FINGER`. The injector also marks the events untrusted and sets `FLAG_INJECTED_FROM_ACCESSIBILITY`, which becomes `MotionEvent.FLAG_IS_ACCESSIBILITY_EVENT`. A public accessibility service cannot change the source, the tool type, or that flag.
-- Stock `SystemGesturesPointerEventListener` reveals transient system bars on a swipe from the top. The pointer must start within `system_gestures_start_threshold` (24 dp), travel more than `system_gestures_distance_threshold` (24 dp), and finish in under `SWIPE_TIMEOUT_MS` (500 ms). `DisplayPolicy.onSwipeFromTop` then shows the bars. In desktop immersive mode, `DesktopModeWindowDecoration` shows the caption when the status bar is visible. The 600 ms adb stroke that works on this device is already longer than that 500 ms timeout, so One UI DeX is not using the unmodified AOSP detector. The detector itself does not check the accessibility flag.
-- `DesktopModeWindowDecorViewModel` watches caption input with `InputManager.monitorGestureInput("caption-touch", displayId)`. While the status bar is hidden it skips the status-bar caption drag path. A gesture monitor is a spy and can see injected events, but Samsung can still ignore events flagged as accessibility gestures. That matches the device result: the accessibility stroke completes, and the bar stays hidden.
-- There is no public accessibility action on a task or window that shows the caption or leaves immersive mode. `WindowInsetsController` only affects the caller's own window. In AOSP desktop mode the caption Restore control is an ordinary clickable node, and it exists only while the caption is visible. Earlier device checks did not find the hidden DeX caption in `getWindowsOnAllDisplays()`.
+Round 15 tried seven accessibility variants. None of A through G revealed the bar:
 
-Round 15 is an experiment build. Settings has **Window bar method**, default A. The Show window bar button and the top-edge dwell both use the selected method. Each attempt logs under `DexPointerWin`.
-
-- A: the current stroke, `(w/2, 0)` to `(w/2, round(600*h/1080))` over 600 ms.
-- B: press and hold at `(w/2, 0)` for 400 ms, then a continued stroke to the same 600 px depth over 600 ms.
+- A: `(w/2, 0)` to `(w/2, round(600*h/1080))` over 600 ms.
+- B: hold at `(w/2, 0)` for 400 ms, then a continued stroke to that 600 px depth over 600 ms.
 - C: start at y = 1 and drag to `round(700*h/1080)` over 1000 ms.
-- D: same as A, but x is the cursor x instead of the display center.
-- E: a 1500 ms drag from y = 0 to the 600 px depth, sent as continued strokes of about 16 ms.
-- F: the stock AOSP swipe shape, from y = 0 down to `round(160*h/1080)` over 320 ms, inside the 500 ms timeout.
-- G: look through the accessibility windows on the cursor display for a Restore or exit-immersive control and click it. Close, Minimize, Maximize, and a plain Immersive label are ignored. If no such node is present, the log says `method=G no caption node`.
+- D: same as A, at the cursor x.
+- E: a 1500 ms drag from y = 0 to the 600 px depth, as continued strokes of about 16 ms.
+- F: a swipe from y = 0 to `round(160*h/1080)` over 320 ms.
+- G: a search of the accessibility windows for a Restore or exit-immersive control.
 
-The assignable trackpad action **Show window bar** is not on the default Close, Home, Back, Recents row. Before a gesture method, any in-progress drag or continued stroke is finished. After the attempt, gesture dispatch state is reset. The usual 900 ms dispatch timeout does not cancel these strokes. The window-bar callback timeout is 3000 ms, and the stuck-gesture watchdog leaves the stroke alone until that timeout.
-
-Settings has **Show window bar at top edge**, off by default. When it is on and the cursor stays at y = 0 on the external display for about 500 ms, the selected method runs once per arrival at the edge. The attempt is skipped when the focused window does not fill the display.
-
-Each attempt writes a log line with tag `DexPointerWin`, including the method, the swipe coordinates or the caption result, the display id, and whether it completed or cancelled. Check it with `adb logcat -s DexPointerWin`.
-
-Among these variants, G is the only route that does not depend on the gesture monitor. It can work only if DeX exposes a Restore or exit-immersive node while the caption is hidden, which earlier checks did not find. Among the gestures, E is the closest public copy of a real finger drag, because it keeps the pointer down and sends many short continued strokes. A through F still go through `MotionEventInjector`, so if DeX drops accessibility-flagged or unknown-tool-type events, every gesture variant will fail the same way the completed A stroke already failed. F is unlikely on this device: the reliable adb gesture is slower than the stock 500 ms swipe timeout.
+Round 16 removes the window-bar feature. There is no Show window bar button, no top-edge dwell, no Window bar method picker, and no `DexPointerWin` logging. A saved button slot that still names `SHOW_WINDOW_BAR` returns to that slot's default action. Saved `show_window_bar_at_top_edge` and `window_bar_method` values are dropped. The cursor does nothing when it reaches the top edge.
 
 When the cursor parks on the bottom edge of a DeX display, DeX Pointer still tries to reveal a hidden taskbar:
 
@@ -172,7 +163,7 @@ Back, Home, and Recents use `performGlobalAction` only while the cursor is on th
 - Home clicks the Home control, or launches the Home intent on that display.
 - Close clicks the close button on the focused or top window's caption, and uses `ACTION_DISMISS` when that is what the window offers.
 
-The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, Toggle phone keyboard, or Show window bar. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
+The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, or Toggle phone keyboard. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
 
 Hold-and-drag uses the same path in every app, including Firefox. Each continued stroke lasts about 16 ms. Android starts a continued stroke at the previous stroke's scheduled end, so sending every finger move queues those strokes and the content falls behind. While one segment is in flight, later moves replace a single pending point. When that segment finishes, only the latest point is sent.
 
@@ -209,7 +200,7 @@ DeX Pointer is released under the MIT License. If you use, modify, or redistribu
 
 ## Project layout
 
-- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, window-bar swipe geometry, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
+- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
 - `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, and edge reveal.
 - `app/src/test` — unit tests for the non-UI logic.
 

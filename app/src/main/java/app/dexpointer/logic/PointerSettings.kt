@@ -33,8 +33,6 @@ data class PointerSettings(
     val cursorStyle: CursorStyle = CursorStyle.ARROW,
     val motionTrail: Boolean = false,
     val phoneKeyboard: Boolean = false,
-    val showWindowBarAtTopEdge: Boolean = false,
-    val windowBarMethod: WindowBarMethod = WindowBarMethod.DEFAULT,
     val buttonSlots: List<QuickAction> = QuickAction.DEFAULT_SLOTS,
 ) {
     fun sanitized(): PointerSettings = copy(

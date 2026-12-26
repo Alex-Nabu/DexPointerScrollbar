@@ -15,10 +15,6 @@ import app.dexpointer.logic.CursorHint
 import app.dexpointer.logic.CursorHints
 import app.dexpointer.logic.DragMoveCoalescer
 import app.dexpointer.logic.GestureGate
-import app.dexpointer.logic.WindowBarCaption
-import app.dexpointer.logic.WindowBarMethod
-import app.dexpointer.logic.WindowBarStroke
-import app.dexpointer.logic.WindowBarSwipe
 import app.dexpointer.logic.WindowFrame
 import kotlin.math.hypot
 
@@ -47,19 +43,6 @@ class GestureDispatcher(private val service: AccessibilityService) {
     private var endAfterSegment = false
     private var endX = 0f
     private var endY = 0f
-    private var pendingWindowBarSwipe: Runnable? = null
-    private var windowBarToken = 0
-    private var windowBarLogged = false
-    private var windowBarTimeout: Runnable? = null
-    private var windowBarGeneration = 0
-    private var windowBarStroke: GestureDescription.StrokeDescription? = null
-    private val windowBarQueue = ArrayDeque<WindowBarStroke>()
-    private var windowBarMethod = WindowBarMethod.A
-    private var windowBarDisplayId = 0
-    private var windowBarStartX = 0f
-    private var windowBarStartY = 0f
-    private var windowBarEndX = 0f
-    private var windowBarEndY = 0f
 
     var onNeedsRecovery: (() -> Unit)? = null
 
@@ -267,229 +250,9 @@ class GestureDispatcher(private val service: AccessibilityService) {
     }
 
     /**
-     * Runs the selected window-bar experiment on [displayId]. Any pending
-     * gesture is finished first. Dispatch state is reset when the attempt
-     * completes or is cancelled.
-     */
-    fun showWindowBarSwipe(
-        displayId: Int,
-        width: Float,
-        height: Float,
-        cursorX: Float,
-        method: WindowBarMethod,
-    ): Boolean {
-        if (width < 16f || height < 16f) return false
-        val hadPendingStroke = drag.active || endAfterSegment || dragStroke != null || gate.inFlight()
-        reset("window bar")
-        if (method == WindowBarMethod.G) {
-            return clickCaptionControl(displayId)
-        }
-        val strokes = WindowBarSwipe.strokes(method, width, height, cursorX)
-        if (strokes.isEmpty()) return false
-        val dispatchSwipe = Runnable {
-            pendingWindowBarSwipe = null
-            dispatchWindowBarSwipe(displayId, method, strokes)
-        }
-        pendingWindowBarSwipe = dispatchSwipe
-        if (hadPendingStroke) {
-            handler.postDelayed(dispatchSwipe, WINDOW_BAR_SETTLE_MS)
-        } else {
-            dispatchSwipe.run()
-        }
-        return true
-    }
-
-    private fun dispatchWindowBarSwipe(
-        displayId: Int,
-        method: WindowBarMethod,
-        strokes: List<WindowBarStroke>,
-    ) {
-        val first = strokes.first()
-        val last = strokes.last()
-        windowBarMethod = method
-        windowBarDisplayId = displayId
-        windowBarStartX = first.startX
-        windowBarStartY = first.startY
-        windowBarEndX = last.endX
-        windowBarEndY = last.endY
-        windowBarQueue.clear()
-        windowBarQueue.addAll(strokes)
-        windowBarStroke = null
-        windowBarGeneration += 1
-        val generation = windowBarGeneration
-        val token = gate.begin(SystemClock.uptimeMillis())
-        windowBarToken = token
-        windowBarLogged = false
-        val timeout = Runnable {
-            if (generation == windowBarGeneration) {
-                finishWindowBarSwipe(token, "cancelled")
-            }
-        }
-        windowBarTimeout = timeout
-        handler.postDelayed(timeout, WindowBarSwipe.CALLBACK_TIMEOUT_MS)
-        dispatchNextWindowBarStroke(generation, token)
-    }
-
-    private fun dispatchNextWindowBarStroke(generation: Int, token: Int) {
-        if (generation != windowBarGeneration || token != windowBarToken) return
-        val segment = windowBarQueue.removeFirstOrNull() ?: run {
-            finishWindowBarSwipe(token, "completed")
-            return
-        }
-        val path = Path().apply {
-            moveTo(segment.startX, segment.startY)
-            if (segment.startX != segment.endX || segment.startY != segment.endY) {
-                lineTo(segment.endX, segment.endY)
-            }
-        }
-        val stroke = try {
-            val previous = windowBarStroke
-            if (previous == null) {
-                GestureDescription.StrokeDescription(
-                    path,
-                    0,
-                    segment.durationMs.coerceAtLeast(1L),
-                    segment.willContinue,
-                )
-            } else {
-                previous.continueStroke(
-                    path,
-                    0,
-                    segment.durationMs.coerceAtLeast(1L),
-                    segment.willContinue,
-                )
-            }
-        } catch (error: RuntimeException) {
-            Log.w(TAG, "Window bar stroke failed on display $windowBarDisplayId", error)
-            finishWindowBarSwipe(token, "cancelled")
-            return
-        }
-        windowBarStroke = stroke
-        val builder = GestureDescription.Builder().addStroke(stroke)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            builder.setDisplayId(windowBarDisplayId)
-        }
-        val callback = object : AccessibilityService.GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) {
-                if (generation != windowBarGeneration || token != windowBarToken) return
-                if (windowBarQueue.isEmpty()) {
-                    finishWindowBarSwipe(token, "completed")
-                } else {
-                    dispatchNextWindowBarStroke(generation, token)
-                }
-            }
-
-            override fun onCancelled(gestureDescription: GestureDescription?) {
-                if (generation != windowBarGeneration || token != windowBarToken) return
-                finishWindowBarSwipe(token, "cancelled")
-            }
-        }
-        val accepted = try {
-            service.dispatchGesture(builder.build(), callback, handler)
-        } catch (error: RuntimeException) {
-            Log.w(TAG, "Window bar swipe failed on display $windowBarDisplayId", error)
-            false
-        }
-        if (!accepted) {
-            finishWindowBarSwipe(token, "cancelled")
-        }
-    }
-
-    private fun finishWindowBarSwipe(token: Int, result: String) {
-        if (token != windowBarToken || windowBarLogged) return
-        windowBarLogged = true
-        windowBarToken = 0
-        windowBarTimeout?.let { handler.removeCallbacks(it) }
-        windowBarTimeout = null
-        windowBarQueue.clear()
-        windowBarStroke = null
-        val ownedGate = gate.finish(token)
-        Log.i(
-            WINDOW_BAR_TAG,
-            "method=${windowBarMethod.name} swipe ($windowBarStartX,$windowBarStartY)->($windowBarEndX,$windowBarEndY) displayId=$windowBarDisplayId $result",
-        )
-        if (ownedGate || !gate.inFlight()) {
-            reset("window bar done")
-        }
-    }
-
-    private fun clickCaptionControl(displayId: Int): Boolean {
-        val match = findCaptionControl(displayId)
-        if (match == null) {
-            Log.i(WINDOW_BAR_TAG, "method=G no caption node displayId=$displayId cancelled")
-            return false
-        }
-        val clicked = match.node.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
-            clickCaptionParent(match.node)
-        val result = if (clicked) "completed" else "cancelled"
-        Log.i(
-            WINDOW_BAR_TAG,
-            "method=G caption ${match.label} displayId=$displayId $result",
-        )
-        return clicked
-    }
-
-    private fun clickCaptionParent(node: AccessibilityNodeInfo): Boolean {
-        var current = node.parent
-        var hops = 0
-        while (current != null && hops < 4) {
-            if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                return true
-            }
-            current = current.parent
-            hops++
-        }
-        return false
-    }
-
-    private data class CaptionMatch(val node: AccessibilityNodeInfo, val label: String, val score: Int)
-
-    private fun findCaptionControl(displayId: Int): CaptionMatch? {
-        return try {
-            val windows: List<AccessibilityWindowInfo> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                service.windowsOnAllDisplays.get(displayId).orEmpty()
-            } else {
-                service.windows.orEmpty()
-            }
-            var best: CaptionMatch? = null
-            for (window in windows) {
-                if (window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
-                val root = window.root ?: continue
-                best = betterCaption(best, scanCaption(root))
-            }
-            best
-        } catch (error: RuntimeException) {
-            Log.w(TAG, "Caption search failed on display $displayId", error)
-            null
-        }
-    }
-
-    private fun scanCaption(node: AccessibilityNodeInfo): CaptionMatch? {
-        var best: CaptionMatch? = null
-        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
-            .joinToString(" ")
-            .trim()
-        val score = WindowBarCaption.score(node.text?.toString(), node.contentDescription?.toString())
-        if (score > 0) {
-            best = CaptionMatch(node, label.ifBlank { "caption" }, score)
-        }
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            best = betterCaption(best, scanCaption(child))
-        }
-        return best
-    }
-
-    private fun betterCaption(current: CaptionMatch?, candidate: CaptionMatch?): CaptionMatch? {
-        if (candidate == null) return current
-        if (current == null || candidate.score > current.score) return candidate
-        return current
-    }
-
-    /**
      * Touch swipe inward from the top or bottom edge of [displayId].
      * The bottom-edge call is the taskbar fallback. Recents also uses a bottom
-     * swipe. Notifications still uses the top-edge path.
+     * swipe. The top-edge path is unused by cursor parking.
      */
     fun edgeSwipe(top: Boolean, displayId: Int, width: Float, height: Float, anchorX: Float) {
         if (width < 16f || height < 16f) return
@@ -538,9 +301,6 @@ class GestureDispatcher(private val service: AccessibilityService) {
         // A held drag is supposed to stay down, including across the click
         // timeout and across many seconds with no movement.
         if (drag.active || endAfterSegment) return
-        // Experiment strokes can last up to 1500 ms. The 900 ms dispatch
-        // timeout must not cancel them; the window-bar callback timeout does.
-        if (windowBarToken != 0) return
         if (dragStroke != null || gate.isStuck(SystemClock.uptimeMillis(), STUCK_MS) || scrollStuck()) {
             reset("timeout")
         }
@@ -548,21 +308,6 @@ class GestureDispatcher(private val service: AccessibilityService) {
 
     fun reset(reason: String) {
         Log.w(TAG, "Resetting gesture dispatch: $reason")
-        pendingWindowBarSwipe?.let { handler.removeCallbacks(it) }
-        pendingWindowBarSwipe = null
-        if (windowBarToken != 0 && !windowBarLogged) {
-            windowBarLogged = true
-            Log.i(
-                WINDOW_BAR_TAG,
-                "method=${windowBarMethod.name} swipe ($windowBarStartX,$windowBarStartY)->($windowBarEndX,$windowBarEndY) displayId=$windowBarDisplayId cancelled",
-            )
-        }
-        windowBarToken = 0
-        windowBarGeneration += 1
-        windowBarQueue.clear()
-        windowBarStroke = null
-        windowBarTimeout?.let { handler.removeCallbacks(it) }
-        windowBarTimeout = null
         handler.removeCallbacks(dragKeepAlive)
         handler.removeCallbacks(segmentWatchdog)
         val strokeToLift = if ((drag.active || endAfterSegment || dragStroke != null) && !lifting) dragStroke else null
@@ -590,7 +335,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
     }
 
     private val timeoutRunnable = Runnable {
-        if (drag.active || endAfterSegment || windowBarToken != 0) return@Runnable
+        if (drag.active || endAfterSegment) return@Runnable
         if (dragStroke != null || gate.isStuck(SystemClock.uptimeMillis(), STUCK_MS) || scrollStuck()) {
             reset("callback timeout")
         }
@@ -904,8 +649,6 @@ class GestureDispatcher(private val service: AccessibilityService) {
 
     companion object {
         private const val TAG = "DexPointerGesture"
-        private const val WINDOW_BAR_TAG = "DexPointerWin"
-        private const val WINDOW_BAR_SETTLE_MS = 40L
         private const val TAP_MS = 48L
         private const val LONG_PRESS_MS = 650L
         private const val SCROLL_MS = 56L
