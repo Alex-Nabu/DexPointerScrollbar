@@ -1,5 +1,7 @@
 # DeX Pointer
 
+☕ Tip the dev (BTC): `1FcVzYjQbWcaxhhY8g8txG4EoUpxm8wYuu`
+
 DeX Pointer is a native Android mouse for the phone screen and for Samsung DeX. It draws its own cursor, turns the phone into a touchpad, and adds a haptic scroll wheel on either edge. It is an independent app with its own name and artwork.
 
 The pointer defaults to a thick DeX-style arrow head with no stem: black, with a white outline, and the tip as the hotspot. Settings can switch that to a dot cursor, a circle with a soft shadow. Over a link or clickable item the arrow changes to an original pointing-hand icon, and the dot grows a second ring. Size and color stay adjustable in Settings. An optional motion trail can be turned on in Settings.
@@ -173,3 +175,5 @@ A held drag stays down until the finger lifts, including a drag that lasts many 
 - `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
 - `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, and edge reveal.
 - `app/src/test` — unit tests for the non-UI logic.
+
+☕ Tip the dev (BTC): `1FcVzYjQbWcaxhhY8g8txG4EoUpxm8wYuu`

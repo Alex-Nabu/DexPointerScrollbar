@@ -85,3 +85,5 @@ jobs:
         with:
           files: ${{ steps.apk.outputs.asset }}
           generate_release_notes: true
+          body: |
+            ☕ Tip the dev (BTC): `1FcVzYjQbWcaxhhY8g8txG4EoUpxm8wYuu`
