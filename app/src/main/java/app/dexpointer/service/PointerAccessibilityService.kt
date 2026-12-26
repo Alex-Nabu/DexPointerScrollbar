@@ -33,7 +33,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private lateinit var overlays: OverlayHost
     private lateinit var displays: DisplayTracker
     private lateinit var displayActions: DisplayActions
-    private lateinit var windowBar: WindowBarController
     private lateinit var quickActions: QuickActions
     private lateinit var edgeReveal: EdgeRevealController
     private lateinit var mouseHover: MouseHoverInjector
@@ -69,36 +68,9 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         overlays = OverlayHost(this)
         displays = DisplayTracker(this) { handler.post { runSafely("display change") { rebindDisplay(keepCursor = true) } } }
         displayActions = DisplayActions(this, gestures, handler)
-        windowBar = WindowBarController(this, gestures, handler) { displayId, width, height ->
-            displayActions.perform(
-                app.dexpointer.logic.DisplayAction.BACK,
-                displayId,
-                width,
-                height,
-            )
-        }
-        displayActions.windowBar = windowBar
         mouseHover = MouseHoverInjector(this)
         quickActions = QuickActions(this, gestures, displayActions, mouseHover)
-        edgeReveal = EdgeRevealController(
-            handler = handler,
-            injector = mouseHover,
-            gestures = gestures,
-            topEdgeEnabled = { settings.topEdgeExitFullscreen },
-            windowFillsDisplay = { displayId, width, height ->
-                windowBar.windowFillsDisplay(displayId, width, height)
-            },
-            exitFullscreen = { displayId, width, height, anchorX ->
-                windowBar.exitFullscreen(
-                    displayId = displayId,
-                    displayWidth = width,
-                    displayHeight = height,
-                    allowBack = false,
-                    reason = "top edge",
-                    anchorX = anchorX,
-                )
-            },
-        )
+        edgeReveal = EdgeRevealController(handler, mouseHover, gestures)
         settings = store.load()
         store.register(this)
         displays.start()

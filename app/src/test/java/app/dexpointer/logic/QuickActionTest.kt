@@ -12,7 +12,23 @@ class QuickActionTest {
             QuickAction.DEFAULT_SLOTS,
         )
         assertEquals(QuickAction.DEFAULT_SLOTS, PointerSettings().buttonSlots)
-        assertFalse(QuickAction.DEFAULT_SLOTS.contains(QuickAction.SHOW_WINDOW_BAR))
+        assertFalse(QuickAction.entries.any { it.name == QuickAction.REMOVED_SHOW_WINDOW_BAR })
+    }
+
+    @Test
+    fun removedWindowBarSlotsMigrateToTheSlotDefault() {
+        val decoded = SettingsCodec.decode(
+            mapOf(
+                SettingsCodec.KEY_BUTTON_SLOT_0 to QuickAction.REMOVED_SHOW_WINDOW_BAR,
+                SettingsCodec.KEY_BUTTON_SLOT_1 to QuickAction.REMOVED_SHOW_WINDOW_BAR,
+                SettingsCodec.KEY_BUTTON_SLOT_2 to QuickAction.COPY.name,
+                SettingsCodec.KEY_BUTTON_SLOT_3 to QuickAction.REMOVED_SHOW_WINDOW_BAR,
+            ),
+        )
+        assertEquals(
+            listOf(QuickAction.CLOSE, QuickAction.HOME, QuickAction.COPY, QuickAction.RECENTS),
+            decoded.buttonSlots,
+        )
     }
 
     @Test

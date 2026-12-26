@@ -6,22 +6,11 @@ import org.junit.Test
 
 class EdgeRevealTest {
     @Test
-    fun topEdgeFiresOnceAfterTheLongerDwell() {
-        val tracker = EdgeRevealTracker(edgePx = 3f, dwellMs = 280L, topDwellMs = 400L)
-        assertNull(tracker.onCursor(y = 1f, height = 1080f, nowMs = 0L, enabled = true, includeTop = true))
-        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 280L, enabled = true, includeTop = true))
-        assertEquals(
-            ScreenEdge.TOP,
-            tracker.onCursor(y = 0f, height = 1080f, nowMs = 400L, enabled = true, includeTop = true),
-        )
-        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 900L, enabled = true, includeTop = true))
-    }
-
-    @Test
-    fun topEdgeStaysQuietWhenTopTrackingIsOff() {
-        val tracker = EdgeRevealTracker(edgePx = 3f, dwellMs = 280L, topDwellMs = 400L)
-        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 0L, enabled = true, includeTop = false))
-        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 800L, enabled = true, includeTop = false))
+    fun topEdgeDoesNotReveal() {
+        val tracker = EdgeRevealTracker(edgePx = 3f, dwellMs = 280L)
+        assertNull(tracker.onCursor(y = 1f, height = 1080f, nowMs = 0L, enabled = true))
+        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 280L, enabled = true))
+        assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 800L, enabled = true))
     }
 
     @Test

@@ -1,84 +1,66 @@
 package app.dexpointer.logic
 
 enum class ScreenEdge {
-    TOP,
     BOTTOM,
 }
 
 /**
- * Detects a parked cursor on the top or bottom edge of a DeX display.
+ * Detects a parked cursor on the bottom edge of a DeX display.
  *
- * The bottom edge asks for the taskbar. The top edge asks to leave fullscreen
- * or show the window bar, and only after a longer dwell so a pass across the
- * edge does not fire it. The caller still checks that the window fills the
- * display before acting on the top edge.
+ * A hidden DeX taskbar comes back when the pointer hovers at the bottom edge.
+ * The top edge is not tracked: an automatic caption reveal never worked here
+ * and the touch fallback moved the window.
  */
 class EdgeRevealTracker(
     private val edgePx: Float = EDGE_PX,
     private val dwellMs: Long = DWELL_MS,
-    private val topDwellMs: Long = TOP_DWELL_MS,
 ) {
-    private var armedEdge: ScreenEdge? = null
+    private var armed = false
     private var enteredAtMs: Long = 0L
-    private var firedEdge: ScreenEdge? = null
+    private var fired = false
 
     fun reset() {
-        armedEdge = null
+        armed = false
         enteredAtMs = 0L
-        firedEdge = null
+        fired = false
     }
 
-    fun awaitingDwell(): Boolean = armedEdge != null && firedEdge == null
+    fun awaitingDwell(): Boolean = armed && !fired
 
-    fun dwellMsFor(edge: ScreenEdge): Long {
-        return if (edge == ScreenEdge.TOP) topDwellMs else dwellMs
-    }
-
-    fun edgeAt(y: Float, height: Float, includeTop: Boolean = false): ScreenEdge? {
+    fun edgeAt(y: Float, height: Float): ScreenEdge? {
         if (height <= 1f) return null
-        return when {
-            includeTop && y <= edgePx -> ScreenEdge.TOP
-            y >= height - 1f - edgePx -> ScreenEdge.BOTTOM
-            else -> null
-        }
+        return if (y >= height - 1f - edgePx) ScreenEdge.BOTTOM else null
     }
 
     /**
-     * Returns the edge once per entry, after the cursor has stayed in the edge
-     * band for that edge's dwell. Leaving the band arms the next entry.
+     * Returns the bottom edge once per entry, after the cursor has stayed in
+     * the edge band for [dwellMs]. Leaving the band arms the next entry.
      */
-    fun onCursor(
-        y: Float,
-        height: Float,
-        nowMs: Long,
-        enabled: Boolean,
-        includeTop: Boolean = false,
-    ): ScreenEdge? {
+    fun onCursor(y: Float, height: Float, nowMs: Long, enabled: Boolean): ScreenEdge? {
         if (!enabled) {
             reset()
             return null
         }
-        val edge = edgeAt(y, height, includeTop)
+        val edge = edgeAt(y, height)
         if (edge == null) {
-            armedEdge = null
-            firedEdge = null
+            armed = false
+            fired = false
             return null
         }
-        if (armedEdge != edge) {
-            armedEdge = edge
+        if (!armed) {
+            armed = true
             enteredAtMs = nowMs
-            firedEdge = null
+            fired = false
             return null
         }
-        if (firedEdge == edge) return null
-        if (nowMs - enteredAtMs < dwellMsFor(edge)) return null
-        firedEdge = edge
+        if (fired) return null
+        if (nowMs - enteredAtMs < dwellMs) return null
+        fired = true
         return edge
     }
 
     companion object {
         const val EDGE_PX = 3f
         const val DWELL_MS = 280L
-        const val TOP_DWELL_MS = 400L
     }
 }

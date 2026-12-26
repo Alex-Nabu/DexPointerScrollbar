@@ -28,7 +28,7 @@ The pointer defaults to a thick DeX-style arrow head with no stem: black, with a
   - Four-finger tap opens the Apps screen on Android 12 and later.
 - Scroll wheel on the phone trackpad, on the left or right edge. The default side is the right. The wheel is not drawn on the DeX or external display. Press the wheel, then drag up or down to keep scrolling, including after a pause. The wheel ticks with haptic feedback. Tapping the wheel does nothing.
 - Hold timing: the first vibration means drag mode is ready, and moving then click-and-drags. Holding still longer right-clicks and gives two vibrations. Both hold times are adjustable in Settings, and the right-click hold stays longer than the drag hold.
-- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, phone keyboard, top-edge fullscreen exit, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, inverted scroll, and which display the pointer uses. Inverted scroll is on by default and reverses both the side wheel and two-finger scrolling. Existing installs move to that default. Trackpad action buttons play a click haptic that follows the haptics switch and strength. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
+- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, phone keyboard, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, inverted scroll, and which display the pointer uses. Inverted scroll is on by default and reverses both the side wheel and two-finger scrolling. Existing installs move to that default. Trackpad action buttons play a click haptic that follows the haptics switch and strength. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
 - The cursor is drawn on a Choreographer frame loop. The overlay window stays put, and the cursor view moves with translation. The overlay asks the display for its highest refresh rate at the current resolution.
 - Material 3 screens with dynamic color on Android 12 and later, and a light or dark fallback theme.
 - Onboarding that opens Accessibility settings and explains restricted settings for sideloaded installs.
@@ -114,33 +114,15 @@ The earlier right-edge stop came from a wheel overlay on the pointer display and
 
 ### Maximized-window caption and taskbar
 
-On One UI 8 DeX, a maximized window can keep its caption, and immersive fullscreen hides the caption and the taskbar. A real mouse brings a hidden caption back by hovering the top edge. The overlay cursor does not generate that hover. `dispatchGesture` injects touch, not `SOURCE_MOUSE` hover, and a normal app cannot call `InputManager.injectInputEvent`.
+On One UI 8 DeX, a fullscreen or maximized window can hide its caption. A real mouse brings that bar back by hovering the top edge. An accessibility app cannot reveal it. The caption is not exposed to `getWindowsOnAllDisplays()`, the overlay cursor does not generate `SOURCE_MOUSE` hover, and a normal app cannot call `InputManager.injectInputEvent`. Revealing the bar needs real mouse hover or keyboard shortcuts, and injecting those needs `INJECT_EVENTS`.
 
-Round 11 adds one exit chain for a fullscreen or maximized window. Assign **Exit full screen / window bar** to a trackpad button in Settings. The same chain runs when the cursor stays on the top edge of a DeX display for about 400 ms, once per arrival. That top-edge trigger is on by default and can be turned off in Settings. It runs only when the focused application window fills the display, so a freeform window does not get the exit action. The default button row stays Close, Home, Back, Recents.
-
-The chain, in order:
-
-1. Read the windows on the cursor display with `getWindowsOnAllDisplays()`, including `TYPE_WINDOW_CONTROL` caption windows on Android 16. Log the windows and caption-like nodes with tag `DexPointerWin`.
-2. Click an exposed Exit full screen, Exit immersive, Restore, or maximize/restore control. Close is never clicked.
-3. Ask a caption node to expand or show itself with `ACTION_EXPAND` or `ACTION_SHOW_ON_SCREEN`.
-4. If the window fills the display, long-click the maximize control and click Restore or Exit in that menu.
-5. Swipe down from the top edge of the same display to reveal the DeX caption, then look for those controls again.
-6. Swipe farther down from y = 0 to reveal immersive system bars, then look again.
-7. The button only, and only while the window still fills the display, sends Back on the cursor display. `performGlobalAction(GLOBAL_ACTION_BACK)` has no display id and would hit the phone, so DeX uses the same display-targeted Back path as the Back button. The top-edge trigger does not send Back.
+Round 11 tried an exit chain: caption clicks, a maximize-menu long-click, top-edge swipes, and a Back fallback. On the device the caption never appeared in the accessibility tree, the chain clicked unrelated nodes, and the top-edge swipes scrolled the page. Round 12 removes that attempt. There is no top-edge dwell trigger, no Settings toggle for it, and no Exit full screen / window bar button. A saved button slot that still names the removed action returns to that slot's default action. The cursor does nothing when it reaches the top edge.
 
 When the cursor parks on the bottom edge of a DeX display, DeX Pointer still tries to reveal a hidden taskbar:
 
 1. The cursor overlay is a full-display window with `FLAG_NOT_TOUCHABLE`, so it does not own the edge strip.
 2. It tries to inject a mouse hover at the bottom edge. That call is not part of the public SDK and needs the signature permission `INJECT_EVENTS`, so it fails on a normal install.
 3. If hover injection is unavailable, it sends a short swipe inward from the bottom edge on the same display, using `GestureDescription.setDisplayId`.
-
-Unverified on the phone:
-
-- Whether One UI 8 exposes the hidden caption, Restore, or Exit immersive control to the accessibility tree.
-- Whether the top-edge or immersive swipe reveals that caption, or instead moves the window or opens the notification shade.
-- Whether long-clicking maximize opens the Immersive / Restore menu.
-- Whether the display-targeted Back fallback leaves HTML or video fullscreen in Firefox or Chrome.
-- The build machine has no DeX display. Filter logcat with `DexPointerWin` if the action still fails.
 
 ### Keyboard on DeX
 
@@ -157,7 +139,7 @@ Back, Home, and Recents use `performGlobalAction` only while the cursor is on th
 - Home clicks the Home control, or launches the Home intent on that display.
 - Close clicks the close button on the focused or top window's caption, and uses `ACTION_DISMISS` when that is what the window offers.
 
-The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, Toggle phone keyboard, or Exit full screen / window bar. That exit action is optional and is not in the default row. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
+The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, or Toggle phone keyboard. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
 
 Hold-and-drag uses the same path in every app, including Firefox. Each continued stroke lasts about 16 ms. Android starts a continued stroke at the previous stroke's scheduled end, so sending every finger move queues those strokes and the content falls behind. While one segment is in flight, later moves replace a single pending point. When that segment finishes, only the latest point is sent.
 

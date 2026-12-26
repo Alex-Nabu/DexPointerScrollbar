@@ -12,7 +12,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import app.dexpointer.logic.DisplayAction
 import app.dexpointer.logic.DisplayActionLabels
-import app.dexpointer.logic.WindowBar
 
 /**
  * Sends Back, Home, Recents, Close, and Apps to the display the cursor is on.
@@ -25,8 +24,6 @@ class DisplayActions(
     private val gestures: GestureDispatcher,
     private val handler: Handler,
 ) {
-    lateinit var windowBar: WindowBarController
-
     fun perform(action: DisplayAction, displayId: Int, displayWidth: Float, displayHeight: Float): Boolean {
         return try {
             performUnsafe(action, displayId, displayWidth, displayHeight)
@@ -140,79 +137,6 @@ class DisplayActions(
             current = current.parent
         }
         return false
-    }
-
-    /**
-     * Leaves fullscreen or shows the window bar. The button may use Back as a
-     * last fallback. The top-edge trigger calls [WindowBarController] directly
-     * and does not send Back.
-     */
-    fun showWindowBar(displayId: Int, displayWidth: Float, displayHeight: Float): Boolean {
-        return windowBar.exitFullscreen(
-            displayId = displayId,
-            displayWidth = displayWidth,
-            displayHeight = displayHeight,
-            allowBack = true,
-            reason = "button",
-        )
-    }
-
-    fun expandCaption(displayId: Int): Boolean {
-        return try {
-            val windows = windowsOn(displayId)
-            val caption = findCaption(windows) { text, description, viewId ->
-                WindowBar.isCaptionChrome(text, description, viewId)
-            } ?: return false
-            if (caption.performAction(AccessibilityNodeInfo.ACTION_EXPAND)) return true
-            caption.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
-        } catch (error: RuntimeException) {
-            Log.w(TAG, "Caption expand failed on display $displayId", error)
-            false
-        }
-    }
-
-    private fun findCaption(
-        windows: List<AccessibilityWindowInfo>,
-        match: (String?, String?, String?) -> Boolean,
-    ): AccessibilityNodeInfo? {
-        val ordered = windows.sortedByDescending { window ->
-            window.type == AccessibilityWindowInfo.TYPE_WINDOW_CONTROL ||
-                window.type == AccessibilityWindowInfo.TYPE_SYSTEM
-        }
-        for (window in ordered) {
-            val root = window.root ?: continue
-            val hit = findCaptionNode(root, match, depth = 0)
-            if (hit != null) return hit
-        }
-        return null
-    }
-
-    private fun findCaptionNode(
-        node: AccessibilityNodeInfo,
-        match: (String?, String?, String?) -> Boolean,
-        depth: Int,
-    ): AccessibilityNodeInfo? {
-        if (depth > 24) return null
-        if (match(node.text?.toString(), node.contentDescription?.toString(), node.viewIdResourceName)) {
-            if (node.isClickable || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
-                return node
-            }
-            var parent = node.parent
-            var hops = 0
-            while (parent != null && hops < 4) {
-                if (parent.isClickable || parent.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
-                    return parent
-                }
-                parent = parent.parent
-                hops++
-            }
-        }
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = findCaptionNode(child, match, depth + 1)
-            if (found != null) return found
-        }
-        return null
     }
 
     private fun clickSystemControl(action: DisplayAction, displayId: Int, displayHeight: Int): Boolean {
