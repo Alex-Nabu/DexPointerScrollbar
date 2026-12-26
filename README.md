@@ -8,6 +8,8 @@ DeX Pointer is a Samsung DeX mouse and trackpad replacement for your phone, with
 
 ![Touchpad screen](docs/screenshots/touchpad.png)
 
+![Pointer notification](docs/screenshots/notification.png)
+
 ## Install
 
 1. Download the APK from the [Releases page](https://github.com/Alex-Nabu/DexPointerScrollbar/releases/latest).
