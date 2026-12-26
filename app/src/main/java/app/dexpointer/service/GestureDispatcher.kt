@@ -252,7 +252,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
     /**
      * Touch swipe inward from the top or bottom edge of [displayId].
      * The bottom-edge call is the taskbar fallback. Recents also uses a bottom
-     * swipe. The top-edge path is unused by cursor parking.
+     * swipe. Fullscreen exit uses [topCaptionSwipe] and [immersiveBarSwipe].
      */
     fun edgeSwipe(top: Boolean, displayId: Int, width: Float, height: Float, anchorX: Float) {
         if (width < 16f || height < 16f) return
@@ -264,6 +264,29 @@ class GestureDispatcher(private val service: AccessibilityService) {
             lineTo(x, endY)
         }
         dispatch(path, EDGE_SWIPE_MS, displayId)
+    }
+
+    /** Short swipe from y = 0, the touch equivalent of a DeX caption reveal. */
+    fun topCaptionSwipe(displayId: Int, width: Float, height: Float, anchorX: Float) {
+        if (width < 16f || height < 16f) return
+        val x = anchorX.coerceIn(8f, width - 8f)
+        val path = Path().apply {
+            moveTo(x, 0f)
+            lineTo(x, 96f.coerceAtMost(height - 8f))
+        }
+        dispatch(path, CAPTION_SWIPE_MS, displayId)
+    }
+
+    /** Longer swipe from y = 0 so an immersive app can show transient system bars. */
+    fun immersiveBarSwipe(displayId: Int, width: Float, height: Float, anchorX: Float) {
+        if (width < 16f || height < 16f) return
+        val x = anchorX.coerceIn(8f, width - 8f)
+        val endY = (height * 0.22f).coerceIn(140f, 280f).coerceAtMost(height - 8f)
+        val path = Path().apply {
+            moveTo(x, 0f)
+            lineTo(x, endY)
+        }
+        dispatch(path, IMMERSIVE_SWIPE_MS, displayId)
     }
 
     fun backSwipe(displayId: Int, width: Float, height: Float) {
@@ -654,6 +677,8 @@ class GestureDispatcher(private val service: AccessibilityService) {
         private const val SCROLL_MS = 56L
         private const val ZOOM_MS = 160L
         private const val EDGE_SWIPE_MS = 140L
+        private const val CAPTION_SWIPE_MS = 180L
+        private const val IMMERSIVE_SWIPE_MS = 280L
         private const val CALLBACK_SLACK_MS = 450L
         private const val TAP_TIMEOUT_MS = 500L
         private const val DRAG_TIMEOUT_MS = 1_200L

@@ -16,6 +16,7 @@ class SettingsCodecTest {
         assertEquals(CursorStyle.ARROW, defaults.cursorStyle)
         assertFalse(defaults.motionTrail)
         assertFalse(defaults.phoneKeyboard)
+        assertTrue(defaults.topEdgeExitFullscreen)
         assertTrue(defaults.hapticsEnabled)
         assertTrue(defaults.invertedScroll)
     }
@@ -31,6 +32,16 @@ class SettingsCodecTest {
             mapOf(SettingsCodec.KEY_INVERTED_SCROLL to "false"),
         )
         assertFalse(turnedOff.invertedScroll)
+    }
+
+    @Test
+    fun missingTopEdgeSettingDefaultsToOn() {
+        val decoded = SettingsCodec.decode(emptyMap())
+        assertTrue(decoded.topEdgeExitFullscreen)
+        val turnedOff = SettingsCodec.decode(
+            mapOf(SettingsCodec.KEY_TOP_EDGE_EXIT_FULLSCREEN to "false"),
+        )
+        assertFalse(turnedOff.topEdgeExitFullscreen)
     }
 
     @Test
@@ -57,6 +68,7 @@ class SettingsCodecTest {
             cursorStyle = CursorStyle.DOT,
             motionTrail = true,
             phoneKeyboard = true,
+            topEdgeExitFullscreen = false,
             buttonSlots = listOf(
                 QuickAction.ZOOM_OUT,
                 QuickAction.NOTIFICATIONS,

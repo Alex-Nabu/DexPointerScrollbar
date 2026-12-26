@@ -40,7 +40,7 @@ enum class QuickAction {
         SELECT_ALL -> "All"
         LOCK_SCREEN -> "Lock"
         TOGGLE_PHONE_KEYBOARD -> "Keys"
-        SHOW_WINDOW_BAR -> "Bar"
+        SHOW_WINDOW_BAR -> "Exit"
     }
 
     companion object {
