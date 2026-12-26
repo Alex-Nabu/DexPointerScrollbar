@@ -2,182 +2,23 @@
 
 ☕ Tip the dev (BTC): `1FcVzYjQbWcaxhhY8g8txG4EoUpxm8wYuu`
 
-DeX Pointer is a native Android mouse for the phone screen and for Samsung DeX. It draws its own cursor, turns the phone into a touchpad, and adds a haptic scroll wheel on either edge. It is an independent app with its own name and artwork.
+DeX Pointer is a Samsung DeX mouse and trackpad replacement for your phone, with a haptic scroll bar on the side.
 
-The pointer defaults to a thick DeX-style arrow head with no stem: black, with a white outline, and the tip as the hotspot. Settings can switch that to a dot cursor, a circle with a soft shadow. Over a link or clickable item the arrow changes to an original pointing-hand icon, and the dot grows a second ring. Size and color stay adjustable in Settings. An optional motion trail can be turned on in Settings.
+![Home screen](docs/screenshots/home.png)
 
-## Features
+![Touchpad screen](docs/screenshots/touchpad.png)
 
-- Accessibility service that draws a `TYPE_ACCESSIBILITY_OVERLAY` cursor and injects taps, long-presses, drags, scrolls, and pinches with `dispatchGesture`.
-- Phone touchpad with relative movement, adjustable speed, and acceleration.
-- DeX-style touchpad gestures:
-  - One-finger move moves the cursor.
-  - Tap is a left click at the cursor.
-  - Double tap is a double click.
-  - Press and hold, without moving, is a right click.
-  - Hold, then drag, presses at the cursor, moves, and releases, so you can drag windows, select text, or move items.
-  - Two-finger tap also right-clicks.
-  - Two-finger drag scrolls.
-  - Two-finger pinch zooms.
-  - Three-finger tap goes Back.
-  - Three-finger swipe up opens Recents, down goes Home, and left or right switches apps.
-  - Four-finger tap opens the Apps screen on Android 12 and later.
-- Scroll wheel on the phone trackpad, on the left or right edge. The default side is the right. The wheel is not drawn on the DeX or external display. Press the wheel, then drag up or down to keep scrolling, including after a pause. The wheel ticks with haptic feedback. Tapping the wheel does nothing.
-- Hold timing: the first vibration means drag mode is ready, and moving then click-and-drags. Holding still longer right-clicks and gives two vibrations. Both hold times are adjustable in Settings, and the right-click hold stays longer than the drag hold.
-- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, phone keyboard, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, inverted scroll, and which display the pointer uses. Inverted scroll is on by default and reverses both the side wheel and two-finger scrolling. Existing installs move to that default. Trackpad action buttons play a click haptic that follows the haptics switch and strength. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
-- The cursor is drawn on a Choreographer frame loop. The overlay window stays put, and the cursor view moves with translation. The overlay asks the display for its highest refresh rate at the current resolution.
-- Material 3 screens with dynamic color on Android 12 and later, and a light or dark fallback theme.
-- Onboarding that opens Accessibility settings and explains restricted settings for sideloaded installs.
-- Persistent notification and Quick Settings tile to show or hide the pointer.
-- When a DeX or other external display is connected, Automatic display mode puts the cursor and wheel on that display and leaves the phone as the touchpad.
+## Install
 
-## Requirements
-
-- Android 8.0 (API 26) or newer.
-- Built and targeted for Android 16 (API 36), matching a Galaxy S23+ on Android 16 / One UI 8.
-- The accessibility service must be enabled by the user. The app cannot turn it on itself.
-
-## Build
-
-```bash
-./gradlew assembleDebug
-./gradlew testDebugUnitTest
-```
-
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk`.
-
-## GitHub releases
-
-Pushing a tag such as `v1.0.0` runs `.github/workflows/release.yml`. The workflow runs the unit tests, builds an APK, and publishes a GitHub Release with `DeX-Pointer-<version>.apk` attached. For `v1.0.0` the file is `DeX-Pointer-1.0.0.apk`.
-
-If the repository has no signing secrets, the workflow attaches the debug-signed APK so it can be installed without a store. To sign later release builds with your own key, add these repository secrets under **Settings → Secrets and variables → Actions**. Do not commit the keystore or the passwords.
-
-- `KEYSTORE_BASE64`: the keystore file encoded as base64, for example `base64 -w 0 release.keystore`
-- `KEYSTORE_PASSWORD`: the keystore password
-- `KEY_ALIAS`: the key alias
-- `KEY_PASSWORD`: the key password
-
-When all four secrets are present, the workflow builds `assembleRelease` and signs that APK. The version in the file name comes from the tag with the leading `v` removed.
-
-## Install and sideload
-
-1. Download `DeX-Pointer-<version>.apk` from the GitHub Releases page, or copy a local `app-debug.apk` to the phone, or run `adb install -r app-debug.apk`.
-2. Open the APK and allow installs from that source if Android asks.
-3. On Android 13 and later, a sideloaded accessibility app is often blocked by restricted settings. Open **App info** for DeX Pointer, tap the overflow menu, choose **Allow restricted settings**, then enable the service.
-4. Open DeX Pointer and follow the setup screen.
-
-Play Protect may warn about a sideloaded app that uses accessibility. That warning is expected for an APK installed outside a store.
-
-## Enable the accessibility service
-
-1. Open DeX Pointer.
-2. Tap **Open accessibility settings**.
-3. Open **DeX Pointer** and turn the service on.
-4. Confirm the system prompt. The cursor appears, and a notification stays available to hide or show it.
-5. Tap **Trackpad** and use the phone as the mouse.
-
-Add the **DeX Pointer** Quick Settings tile to hide or show the pointer without opening the app.
-
-The service reads window content only to deliver a right click on the item under the cursor. It does not send data off the device. It is not declared as an accessibility tool.
-
-## Pocket XR source and license
-
-There is no separate public app named PocketXR Mouse. The closest public project is Pocket XR, at https://github.com/pocket-xr/pocket-xr. Its source is public, including the phone trackpad scroll strip and the accessibility pointer add-on. The repository license is the GNU General Public License v3.0. That license allows reuse only if the combined app is also released under GPL-3.0, with the license text, copyright notices, and source. The Pocket XR name and icon are not covered by that license.
-
-F-Droid has no listing for Pocket XR or a Pocket XR add-on. DeX Pointer does not include Pocket XR source, assets, or branding. The scroll wheel and pointer here are original code that follows the same kind of phone-side behavior: a strip on the trackpad that scrolls, and a cursor on the display.
-
-## Right click
-
-A normal app cannot inject a mouse secondary-button event. DeX Pointer uses the closest public equivalents, in this order:
-
-1. `AccessibilityNodeInfo.ACTION_LONG_CLICK` on the view under the cursor.
-2. If that view does not handle a long click, a long-press gesture at the cursor.
-
-On Samsung DeX, a right click is commonly delivered as that kind of long-press or context action. Some desktop menus therefore open from a hold rather than from a hardware right-click event.
-
-## Samsung DeX and multiple displays
-
-- Overlays are created with `createDisplayContext` for the display the cursor is on. The phone `WindowManager` alone would draw on the phone, not on the DeX monitor.
-- Gestures use `GestureDescription.Builder.setDisplayId` on Android 11 and later, which covers the Galaxy S23+ on Android 16.
-- Display add, remove, rotation, and density changes rebind the overlays and rescale the cursor. Starting or stopping DeX should move the pointer without restarting the app.
-- Freeform DeX windows are targeted by display coordinates, so a click lands on whichever window is under the cursor, including a title bar or resize edge.
-- Automatic mode prefers a live presentation display, which is how wired and wireless DeX usually appear.
-- Cursor bounds use the external display's own size. A DeX display is not clamped to the phone panel. On a Galaxy S23+ the phone is 1080 px wide in portrait, while XREAL One Pro glasses are typically 1920×1080, so using the phone size would stop the cursor before the right edge of the glasses.
-
-### Right-edge blocking
-
-The earlier right-edge stop came from a wheel overlay on the pointer display and from display size being read as the phone panel. The cursor now uses the external display's own size. The scroll wheel is only on the phone trackpad, so the DeX display has no wheel overlay. Press the phone wheel, pause if you want, then drag up or down to keep scrolling.
-
-### Maximized-window caption and taskbar
-
-On One UI 8 DeX, a maximized app window hides its caption bar. The caption comes back when the mouse pointer hovers at the top edge. That is separate from true immersive fullscreen, where the caption stays hidden until immersive mode ends. A hidden DeX taskbar likewise comes back when the pointer hovers at the bottom edge.
-
-The overlay cursor does not generate those mouse hover events by itself. `dispatchGesture` injects touch, not `SOURCE_MOUSE` hover, and a normal app cannot call `InputManager.injectInputEvent`.
-
-The cursor no longer does anything when it reaches the top edge. The hover attempt and the inward swipe never revealed a maximized caption on One UI 8, and the swipe moved the window. Assign **Show window bar** to a trackpad button in Settings when you need the caption. That action clicks the window's Restore or Maximize control, or the caption menu, when the accessibility tree exposes it. Toggling a maximized window back to a normal window leaves the caption visible. It is not one of the default buttons. The default row stays Close, Home, Back, Recents.
-
-When the cursor parks on the bottom edge of a DeX display, DeX Pointer still tries to reveal a hidden taskbar:
-
-1. The cursor overlay is a full-display window with `FLAG_NOT_TOUCHABLE`, so it does not own the edge strip.
-2. It tries to inject a mouse hover at the bottom edge. That call is not part of the public SDK and needs the signature permission `INJECT_EVENTS`, so it fails on a normal install.
-3. If hover injection is unavailable, it sends a short swipe inward from the bottom edge on the same display, using `GestureDescription.setDisplayId`.
-
-Limits:
-
-- Show window bar works only when the caption control is present in the accessibility tree. A fully hidden caption may expose no node, and the action then fails with a short toast.
-- True immersive fullscreen is outside this path.
-- This has to be confirmed on the phone. The build machine has no DeX display.
-
-### Keyboard on DeX
-
-The trackpad activity uses `FLAG_NOT_FOCUSABLE` and does not take input-method focus. Touching the phone trackpad therefore leaves the DeX app focused, so the on-screen keyboard on the glasses stays up and the cursor can click its keys. The cursor overlay is also not focusable and not touchable.
-
-Settings has **Show phone keyboard when a text field is focused**, off by default. When it is on, the service watches accessibility focus events. If an editable field is focused, the trackpad shows a phone text field, the trackpad window may take keyboard focus, and typing is written into the DeX field with `ACTION_SET_TEXT`. The default remains clicking the DeX keyboard.
-
-### Trackpad buttons on DeX
-
-Back, Home, and Recents use `performGlobalAction` only while the cursor is on the phone. That API has no display id and otherwise acts on the phone. While the cursor is on a DeX display:
-
-- Back first clicks that display's Back control in the accessibility tree. If that control is missing, it sends a left-edge back swipe on the same display with `GestureDescription.setDisplayId`.
-- Recents first clicks the Recents control. If it is missing, it swipes up from the bottom to reveal the taskbar, tries the Recents control again, and then sends a longer swipe up from the bottom of that display.
-- Home clicks the Home control, or launches the Home intent on that display.
-- Close clicks the close button on the focused or top window's caption, and uses `ACTION_DISMISS` when that is what the window offers.
-
-The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, Toggle phone keyboard, or Show window bar. Show window bar is optional and is not in the default row. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
-
-Hold-and-drag uses the same path in every app, including Firefox. Each continued stroke lasts about 16 ms. Android starts a continued stroke at the previous stroke's scheduled end, so sending every finger move queues those strokes and the content falls behind. While one segment is in flight, later moves replace a single pending point. When that segment finishes, only the latest point is sent.
-
-The overlay cursor changes shape from the accessibility tree. Near the edge or corner of a freeform window it shows a resize cursor. Over an editable text field it shows an I-beam. Over a clickable item it shows the hand. A maximized window that fills the display does not get resize cursors on the screen edge.
-
-A held drag stays down until the finger lifts, including a drag that lasts many seconds. Round 5 treated a cancelled continued stroke as the end of the drag, and the next move then had no stroke to continue. A cancelled segment now restarts the pointer-down instead of ending the drag. The click-recovery timeout and the display recheck do not reset dispatch while a drag is held. After the finger lifts, a gesture that never reports back is still timed out so a stuck click cannot block later taps. A watchdog rebuilds the overlay if the display or overlay is gone or gestures keep getting rejected.
-
-### DeX limitations
-
-- If a Bluetooth or USB mouse is connected, DeX also draws the system pointer. The DeX Pointer cursor is a separate overlay.
-- Some DeX system surfaces, including parts of the taskbar, may ignore injected accessibility gestures.
-- Screen mirroring is not the same as DeX. A mirrored external display may not accept independent gestures.
-- Samsung edge rejection can swallow touches that start on the extreme edge. If the wheel misses drags, widen it in Settings or enable the relevant Edge touch option in Good Lock.
-- One UI 8 DeX can change resolution and rotation. The pointer follows those display changes, but a rotation in progress can briefly cancel an in-flight drag.
-
-## Android 16 and One UI 8 notes
-
-- `targetSdk` is 36. Edge-to-edge is mandatory, and the setup, trackpad, and settings screens pad themselves for system bars and the display cutout.
-- Apps targeting API 36 cannot opt out of edge-to-edge with `windowOptOutEdgeToEdgeEnforcement`.
-- On large DeX windows (`sw600dp` and up), Android 16 ignores orientation locks. This app does not lock orientation.
-- Android 16 blocks `dispatchGesture` on views marked `accessibilityDataSensitive`, and on views with `filterTouchesWhenObscured`, unless the service is an accessibility tool. Permission dialogs, banking screens, and similar protected controls may ignore clicks.
-- Advanced Protection on Android 16 does not by itself revoke this service. Later platform builds can restrict accessibility services that are not accessibility tools while Advanced Protection is on.
-- Sideloaded installs still need **Allow restricted settings** before the accessibility switch can be turned on.
-- Scroll haptics use `VibrationEffect` composition primitives. The Galaxy S23+ supports `PRIMITIVE_TICK` and `PRIMITIVE_LOW_TICK`. The app checks support first and falls back to a short one-shot vibration. The API 36 SDK used for this build does not include a later `VibrationEffect.Builder` fallback wrapper, so unsupported primitives are avoided by the support check.
-- This project was compiled against API 36. The build machine had no emulator or attached S23+, so on-device DeX, haptic, and overlay checks still need to be run on the phone.
+1. Download the APK from the [Releases page](https://github.com/Alex-Nabu/DexPointerScrollbar/releases/latest).
+2. Open the APK on your phone.
+3. If Android asks, allow installing from this source.
+4. If Android blocks the accessibility setting, open **App info**, tap the three-dot menu, and choose **Allow restricted settings**.
+5. Open the app and turn on the DeX Pointer accessibility service.
+6. Connect to DeX or your glasses and use the touchpad.
 
 ## License
 
 DeX Pointer is released under the MIT License. If you use, modify, or redistribute it, please credit the original developer by linking to https://github.com/Alex-Nabu.
-
-## Project layout
-
-- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
-- `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, and edge reveal.
-- `app/src/test` — unit tests for the non-UI logic.
 
 ☕ Tip the dev (BTC): `1FcVzYjQbWcaxhhY8g8txG4EoUpxm8wYuu`

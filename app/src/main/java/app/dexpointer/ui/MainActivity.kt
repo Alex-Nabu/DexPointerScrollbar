@@ -64,6 +64,19 @@ class MainActivity : AppCompatActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        openTrackpadIfRequested(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openTrackpadIfRequested(intent)
+    }
+
+    private fun openTrackpadIfRequested(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_TRACKPAD, false) != true) return
+        intent.removeExtra(EXTRA_OPEN_TRACKPAD)
+        startActivity(Intent(this, TrackpadActivity::class.java))
     }
 
     override fun onResume() {
@@ -93,5 +106,9 @@ class MainActivity : AppCompatActivity() {
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
         ) ?: return false
         return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TRACKPAD = "open_trackpad"
     }
 }
