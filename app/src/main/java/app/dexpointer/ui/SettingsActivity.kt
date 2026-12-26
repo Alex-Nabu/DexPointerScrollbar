@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
-import com.google.android.material.switchmaterial.SwitchMaterial
 import androidx.appcompat.app.AppCompatActivity
 import app.dexpointer.R
 import app.dexpointer.data.SettingsStore
@@ -12,6 +11,8 @@ import app.dexpointer.logic.DisplayPreference
 import app.dexpointer.logic.PointerSettings
 import app.dexpointer.logic.ScrollSpeed
 import app.dexpointer.logic.SidebarSide
+import app.dexpointer.logic.TouchpadGestureRecognizer
+import com.google.android.material.materialswitch.MaterialSwitch
 
 class SettingsActivity : AppCompatActivity() {
     private lateinit var store: SettingsStore
@@ -36,8 +37,24 @@ class SettingsActivity : AppCompatActivity() {
         seek(R.id.seekAutoHide, (settings.autoHideMs / 1000L).toInt())
         seek(R.id.seekWheelScroll, progressOf(settings.wheelScrollSpeed, ScrollSpeed.MIN, ScrollSpeed.MAX))
         seek(R.id.seekTrackpadScroll, progressOf(settings.trackpadScrollSpeed, ScrollSpeed.MIN, ScrollSpeed.MAX))
-        findViewById<SwitchMaterial>(R.id.switchHaptics).isChecked = settings.hapticsEnabled
-        findViewById<SwitchMaterial>(R.id.switchNaturalScroll).isChecked = settings.naturalScroll
+        seek(
+            R.id.seekDragHold,
+            progressOf(
+                settings.dragHoldMs.toFloat(),
+                TouchpadGestureRecognizer.MIN_DRAG_HOLD_MS.toFloat(),
+                TouchpadGestureRecognizer.MAX_DRAG_HOLD_MS.toFloat(),
+            ),
+        )
+        seek(
+            R.id.seekRightClickHold,
+            progressOf(
+                settings.rightClickHoldMs.toFloat(),
+                TouchpadGestureRecognizer.MIN_RIGHT_CLICK_HOLD_MS.toFloat(),
+                TouchpadGestureRecognizer.MAX_RIGHT_CLICK_HOLD_MS.toFloat(),
+            ),
+        )
+        findViewById<MaterialSwitch>(R.id.switchHaptics).isChecked = settings.hapticsEnabled
+        findViewById<MaterialSwitch>(R.id.switchNaturalScroll).isChecked = settings.naturalScroll
         findViewById<RadioGroup>(R.id.sidebarSideGroup).check(
             if (settings.sidebarSide == SidebarSide.LEFT) R.id.sideLeft else R.id.sideRight,
         )
@@ -62,9 +79,11 @@ class SettingsActivity : AppCompatActivity() {
         listen(R.id.seekAutoHide) { saveFromUi() }
         listen(R.id.seekWheelScroll) { saveFromUi() }
         listen(R.id.seekTrackpadScroll) { saveFromUi() }
+        listen(R.id.seekDragHold) { saveFromUi() }
+        listen(R.id.seekRightClickHold) { saveFromUi() }
         listen(R.id.seekColor) { saveFromUi() }
-        findViewById<SwitchMaterial>(R.id.switchHaptics).setOnCheckedChangeListener { _, _ -> saveFromUi() }
-        findViewById<SwitchMaterial>(R.id.switchNaturalScroll).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        findViewById<MaterialSwitch>(R.id.switchHaptics).setOnCheckedChangeListener { _, _ -> saveFromUi() }
+        findViewById<MaterialSwitch>(R.id.switchNaturalScroll).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.sidebarSideGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
         findViewById<RadioGroup>(R.id.displayGroup).setOnCheckedChangeListener { _, _ -> saveFromUi() }
     }
@@ -83,10 +102,20 @@ class SettingsActivity : AppCompatActivity() {
             sidebarOpacity = findViewById<SeekBar>(R.id.seekSidebarOpacity).progress / 100f,
             hapticIntensity = findViewById<SeekBar>(R.id.seekHaptic).progress / 100f,
             autoHideMs = findViewById<SeekBar>(R.id.seekAutoHide).progress * 1000L,
-            hapticsEnabled = findViewById<SwitchMaterial>(R.id.switchHaptics).isChecked,
-            naturalScroll = findViewById<SwitchMaterial>(R.id.switchNaturalScroll).isChecked,
+            hapticsEnabled = findViewById<MaterialSwitch>(R.id.switchHaptics).isChecked,
+            naturalScroll = findViewById<MaterialSwitch>(R.id.switchNaturalScroll).isChecked,
             wheelScrollSpeed = valueOf(R.id.seekWheelScroll, ScrollSpeed.MIN, ScrollSpeed.MAX),
             trackpadScrollSpeed = valueOf(R.id.seekTrackpadScroll, ScrollSpeed.MIN, ScrollSpeed.MAX),
+            dragHoldMs = valueOf(
+                R.id.seekDragHold,
+                TouchpadGestureRecognizer.MIN_DRAG_HOLD_MS.toFloat(),
+                TouchpadGestureRecognizer.MAX_DRAG_HOLD_MS.toFloat(),
+            ).toLong(),
+            rightClickHoldMs = valueOf(
+                R.id.seekRightClickHold,
+                TouchpadGestureRecognizer.MIN_RIGHT_CLICK_HOLD_MS.toFloat(),
+                TouchpadGestureRecognizer.MAX_RIGHT_CLICK_HOLD_MS.toFloat(),
+            ).toLong(),
             sidebarSide = if (findViewById<RadioGroup>(R.id.sidebarSideGroup).checkedRadioButtonId == R.id.sideLeft) {
                 SidebarSide.LEFT
             } else {
@@ -119,6 +148,10 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.setting_wheel_scroll, settings.wheelScrollSpeed)
         findViewById<TextView>(R.id.labelTrackpadScroll).text =
             getString(R.string.setting_trackpad_scroll, settings.trackpadScrollSpeed)
+        findViewById<TextView>(R.id.labelDragHold).text =
+            getString(R.string.setting_drag_hold, settings.dragHoldMs)
+        findViewById<TextView>(R.id.labelRightClickHold).text =
+            getString(R.string.setting_right_click_hold, settings.rightClickHoldMs)
         findViewById<TextView>(R.id.labelAutoHide).text =
             if (settings.autoHideMs == 0L) getString(R.string.setting_auto_hide_off)
             else getString(R.string.setting_auto_hide, settings.autoHideMs / 1000L)

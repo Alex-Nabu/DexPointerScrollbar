@@ -47,6 +47,28 @@ class HapticPlayer(context: Context) {
         }
     }
 
+    fun playDragReady() {
+        if (!vibrator.hasVibrator()) return
+        val effect = composeTick(0.85f) ?: fallbackTick(0.85f)
+        vibrator.vibrate(effect)
+    }
+
+    fun playRightClick() {
+        if (!vibrator.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(
+                VibrationEffect.createWaveform(
+                    longArrayOf(0, 28, 70, 28),
+                    intArrayOf(0, 220, 0, 220),
+                    -1,
+                ),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(longArrayOf(0, 28, 70, 28), -1)
+        }
+    }
+
     private fun composeTick(intensity: Float): VibrationEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !tickSupported) return null
         val primitive = if (intensity < 0.45f && lowTickSupported) {

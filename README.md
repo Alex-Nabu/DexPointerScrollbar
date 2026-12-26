@@ -20,8 +20,10 @@ The pointer defaults to the current DeX-style cursor: a black arrow with a white
   - Three-finger tap goes Back.
   - Three-finger swipe up opens Recents, down goes Home, and left or right switches apps.
   - Four-finger tap opens the Apps screen on Android 12 and later.
-- Scroll wheel on the left or right edge. The default side is the right. Dragging the wheel scrolls the content under the cursor and ticks with haptic feedback. Tapping the wheel does nothing.
-- Settings for cursor size, cursor color, speed, acceleration, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, and which display the pointer uses. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
+- Scroll wheel on the phone trackpad, on the left or right edge. The default side is the right. The wheel is not drawn on the DeX or external display. Press the wheel, then drag up or down to keep scrolling, including after a pause. The wheel ticks with haptic feedback. Tapping the wheel does nothing.
+- Hold timing: the first vibration means drag mode is ready, and moving then click-and-drags. Holding still longer right-clicks and gives two vibrations. Both hold times are adjustable in Settings, and the right-click hold stays longer than the drag hold.
+- Settings for cursor size, cursor color, speed, acceleration, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, and which display the pointer uses. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
+- Material 3 screens with dynamic color on Android 12 and later, and a light or dark fallback theme.
 - Onboarding that opens Accessibility settings and explains restricted settings for sideloaded installs.
 - Persistent notification and Quick Settings tile to show or hide the pointer.
 - When a DeX or other external display is connected, Automatic display mode puts the cursor and wheel on that display and leaves the phone as the touchpad.
@@ -62,6 +64,12 @@ Add the **DeX Pointer** Quick Settings tile to hide or show the pointer without 
 
 The service reads window content only to deliver a right click on the item under the cursor. It does not send data off the device. It is not declared as an accessibility tool.
 
+## Pocket XR source and license
+
+There is no separate public app named PocketXR Mouse. The closest public project is Pocket XR, at https://github.com/pocket-xr/pocket-xr. Its source is public, including the phone trackpad scroll strip and the accessibility pointer add-on. The repository license is the GNU General Public License v3.0. That license allows reuse only if the combined app is also released under GPL-3.0, with the license text, copyright notices, and source. The Pocket XR name and icon are not covered by that license.
+
+F-Droid has no listing for Pocket XR or a Pocket XR add-on. DeX Pointer does not include Pocket XR source, assets, or branding. The scroll wheel and pointer here are original code that follows the same kind of phone-side behavior: a strip on the trackpad that scrolls, and a cursor on the display.
+
 ## Right click
 
 A normal app cannot inject a mouse secondary-button event. DeX Pointer uses the closest public equivalents, in this order:
@@ -82,7 +90,7 @@ On Samsung DeX, a right click is commonly delivered as that kind of long-press o
 
 ### Right-edge blocking
 
-The right-side scroll wheel was a touchable overlay drawn above the cursor, and the same strip on the phone trackpad consumed touches that started on the right edge. On the pointer display that overlay sat in the way of the cursor and received injected clicks near the right edge. On the trackpad, a finger that reached the right strip stopped moving the cursor. The wheel on the pointer display is now visual only and does not take touches, the cursor is drawn above it, and the trackpad keeps cursor movement when a stroke starts on the wheel and then moves sideways. A vertical drag that starts on the wheel still scrolls, and a tap on the wheel still does nothing.
+The earlier right-edge stop came from a wheel overlay on the pointer display and from display size being read as the phone panel. The cursor now uses the external display's own size. The scroll wheel is only on the phone trackpad, so the DeX display has no wheel overlay. Press the phone wheel, pause if you want, then drag up or down to keep scrolling.
 
 ### DeX limitations
 

@@ -9,18 +9,13 @@ import android.view.Gravity
 import android.view.WindowManager
 import app.dexpointer.logic.CursorPoint
 import app.dexpointer.logic.PointerSettings
-import app.dexpointer.logic.SidebarSide
 
 class OverlayHost(
     private val service: AccessibilityService,
-    private val onSidebarScroll: (Float) -> Unit,
-    private val onSidebarHaptic: (Float) -> Unit,
 ) {
     private var windowManager: WindowManager? = null
     private var cursorView: CursorView? = null
-    private var sidebarView: SidebarStripView? = null
     private var cursorParams: WindowManager.LayoutParams? = null
-    private var sidebarParams: WindowManager.LayoutParams? = null
     private var attachedDisplayId: Int = Display.INVALID_DISPLAY
     private var density = 1f
     private var lastCursor = CursorPoint(0f, 0f)
@@ -41,31 +36,10 @@ class OverlayHost(
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         lastCursor = cursor
-        val cursorLp = overlayParams(cursorSize, cursorSize, touchable = false).apply {
+        val cursorLp = overlayParams(cursorSize, cursorSize).apply {
             gravity = Gravity.TOP or Gravity.START
             placeAtHotspot(this, cursor, cursorSize)
         }
-        val sidebarWidth = (settings.sidebarWidthDp * density).toInt().coerceAtLeast(16)
-        val sidebar = SidebarStripView(displayContext, onSidebarScroll, onSidebarHaptic).apply {
-            configure(
-                opacity = settings.sidebarOpacity,
-                hapticIntensity = settings.hapticIntensity,
-                hapticsEnabled = settings.hapticsEnabled,
-                density = density,
-            )
-            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        // The wheel is visual on the pointer display. It must not take touches,
-        // or injected clicks and the cursor itself get stuck on the right edge.
-        val sidebarLp = overlayParams(sidebarWidth, WindowManager.LayoutParams.MATCH_PARENT, touchable = false).apply {
-            gravity = Gravity.TOP or if (settings.sidebarSide == SidebarSide.LEFT) Gravity.START else Gravity.END
-            y = 0
-        }
-        addSafely(wm, sidebar, sidebarLp)
-        sidebarView = sidebar
-        sidebarParams = sidebarLp
-
-        // Add the cursor last so it stays above the edge wheel.
         addSafely(wm, pointerView, cursorLp)
         cursorView = pointerView
         cursorParams = cursorLp
@@ -94,9 +68,7 @@ class OverlayHost(
     }
 
     fun setVisible(visible: Boolean) {
-        val visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
-        cursorView?.visibility = visibility
-        sidebarView?.visibility = visibility
+        cursorView?.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     fun applySettings(settings: PointerSettings) {
@@ -109,29 +81,14 @@ class OverlayHost(
             placeAtHotspot(params, lastCursor, cursorSize)
             cursorView?.let { runCatching { wm.updateViewLayout(it, params) } }
         }
-        sidebarView?.configure(
-            opacity = settings.sidebarOpacity,
-            hapticIntensity = settings.hapticIntensity,
-            hapticsEnabled = settings.hapticsEnabled,
-            density = density,
-        )
-        val sidebarWidth = (settings.sidebarWidthDp * density).toInt().coerceAtLeast(16)
-        sidebarParams?.let { params ->
-            params.width = sidebarWidth
-            params.gravity = Gravity.TOP or if (settings.sidebarSide == SidebarSide.LEFT) Gravity.START else Gravity.END
-            sidebarView?.let { runCatching { wm.updateViewLayout(it, params) } }
-        }
         setVisible(settings.pointerVisible)
     }
 
     fun detach() {
         val wm = windowManager
         cursorView?.let { view -> runCatching { wm?.removeViewImmediate(view) } }
-        sidebarView?.let { view -> runCatching { wm?.removeViewImmediate(view) } }
         cursorView = null
-        sidebarView = null
         cursorParams = null
-        sidebarParams = null
         windowManager = null
         attachedDisplayId = Display.INVALID_DISPLAY
     }
@@ -152,14 +109,12 @@ class OverlayHost(
         }
     }
 
-    private fun overlayParams(width: Int, height: Int, touchable: Boolean): WindowManager.LayoutParams {
-        var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+    private fun overlayParams(width: Int, height: Int): WindowManager.LayoutParams {
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-        if (!touchable) {
-            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        }
         return WindowManager.LayoutParams(
             width,
             height,

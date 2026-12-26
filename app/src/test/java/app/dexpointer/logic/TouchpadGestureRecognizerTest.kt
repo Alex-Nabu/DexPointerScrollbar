@@ -5,7 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TouchpadGestureRecognizerTest {
-    private fun recognizer() = TouchpadGestureRecognizer(touchSlopPx = 10f)
+    private fun recognizer() = TouchpadGestureRecognizer(
+        touchSlopPx = 10f,
+        dragHoldMs = 320L,
+        rightClickHoldMs = 900L,
+    )
 
     private fun sample(
         count: Int = 1,
@@ -34,22 +38,25 @@ class TouchpadGestureRecognizerTest {
     }
 
     @Test
-    fun stationaryHoldIsRightClick() {
+    fun holdArmsDragBeforeRightClick() {
         val pad = recognizer()
         pad.onDown(sample(time = 0))
-        val actions = pad.onLongPressTimeout(500)
-        assertEquals(listOf(PadActionType.RIGHT_CLICK), actions.map { it.type })
-        assertTrue(pad.onUp(sample(time = 560)).isEmpty())
+        assertTrue(pad.onHoldTick(200).isEmpty())
+        assertEquals(listOf(PadActionType.DRAG_READY), pad.onHoldTick(320).map { it.type })
+        assertTrue(pad.onHoldTick(500).isEmpty())
+        assertEquals(listOf(PadActionType.RIGHT_CLICK), pad.onHoldTick(900).map { it.type })
+        assertTrue(pad.onUp(sample(time = 960)).isEmpty())
     }
 
     @Test
     fun holdThenDragStartsClickAndDrag() {
         val pad = recognizer()
         pad.onDown(sample(time = 0))
-        val actions = pad.onMove(sample(x = 130f, y = 100f, time = 220))
+        pad.onHoldTick(320)
+        val actions = pad.onMove(sample(x = 130f, y = 100f, time = 360))
         assertEquals(PadActionType.DRAG_START, actions.first().type)
         assertEquals(PadActionType.DRAG_MOVE, actions[1].type)
-        val end = pad.onUp(sample(x = 140f, time = 300))
+        val end = pad.onUp(sample(x = 140f, time = 420))
         assertEquals(listOf(PadActionType.DRAG_END), end.map { it.type })
     }
 

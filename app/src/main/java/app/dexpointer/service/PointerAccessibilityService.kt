@@ -45,11 +45,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         store = SettingsStore(this)
         haptics = HapticPlayer(this)
         gestures = GestureDispatcher(this)
-        overlays = OverlayHost(
-            service = this,
-            onSidebarScroll = { delta -> scrollBy(0f, delta, fromSidebar = true) },
-            onSidebarHaptic = { },
-        )
+        overlays = OverlayHost(this)
         displays = DisplayTracker(this) { handler.post { rebindDisplay(keepCursor = true) } }
         settings = store.load()
         store.register(this)
@@ -144,6 +140,9 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
                 if (settings.hapticsEnabled) haptics.playClick()
             }
             PadActionType.RIGHT_CLICK -> rightClick()
+            PadActionType.DRAG_READY -> {
+                if (settings.hapticsEnabled) haptics.playDragReady()
+            }
             PadActionType.DRAG_START -> startDrag()
             PadActionType.DRAG_MOVE -> dragBy(action.dx, action.dy)
             PadActionType.DRAG_END -> endDrag()
@@ -197,7 +196,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
 
     private fun rightClick() {
         gestures.rightClick(cursor.x, cursor.y, targetDisplayId)
-        if (settings.hapticsEnabled) haptics.playClick()
+        if (settings.hapticsEnabled) haptics.playRightClick()
     }
 
     private fun startDrag() {

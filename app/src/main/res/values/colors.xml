@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#FF0E1418</color>
-    <color name="surface">#FF182228</color>
-    <color name="accent">#FF4FC3F7</color>
-    <color name="text">#FFF4F7F8</color>
-    <color name="muted">#FFB7C3C9</color>
+    <color name="md_primary">#FF1B6B93</color>
+    <color name="md_on_primary">#FFFFFFFF</color>
+    <color name="md_primary_container">#FFC7E7F6</color>
+    <color name="md_on_primary_container">#FF001F2A</color>
+    <color name="md_secondary">#FF4D616C</color>
+    <color name="md_surface">#FFF6FAFC</color>
+    <color name="md_on_surface">#FF171C1F</color>
+    <color name="md_on_surface_variant">#FF40484C</color>
+    <color name="md_surface_container">#FFEAEFF2</color>
+    <color name="md_outline">#FF70787D</color>
+    <color name="bg">@color/md_surface</color>
+    <color name="surface">@color/md_surface_container</color>
+    <color name="accent">@color/md_primary</color>
+    <color name="text">@color/md_on_surface</color>
+    <color name="muted">@color/md_on_surface_variant</color>
 </resources>

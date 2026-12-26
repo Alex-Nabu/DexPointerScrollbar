@@ -34,6 +34,8 @@ class SettingsCodecTest {
             naturalScroll = false,
             wheelScrollSpeed = 1.6f,
             trackpadScrollSpeed = 0.8f,
+            dragHoldMs = 280L,
+            rightClickHoldMs = 1100L,
         )
         val decoded = SettingsCodec.decode(SettingsCodec.encode(original))
         assertEquals(original.sanitized(), decoded)
@@ -58,6 +60,18 @@ class SettingsCodecTest {
         assertEquals(0L, decoded.autoHideMs)
         assertEquals(DisplayPreference.AUTO, decoded.displayPreference)
         assertFalse(decoded.sidebarSide == SidebarSide.LEFT)
+    }
+
+    @Test
+    fun rightClickHoldStaysLongerThanDragHold() {
+        val decoded = SettingsCodec.decode(
+            mapOf(
+                SettingsCodec.KEY_DRAG_HOLD to "500",
+                SettingsCodec.KEY_RIGHT_CLICK_HOLD to "520",
+            ),
+        )
+        assertEquals(500L, decoded.dragHoldMs)
+        assertTrue(decoded.rightClickHoldMs >= decoded.dragHoldMs + TouchpadGestureRecognizer.MIN_HOLD_GAP_MS)
     }
 
     @Test

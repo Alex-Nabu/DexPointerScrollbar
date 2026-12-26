@@ -17,7 +17,12 @@ class GestureDispatcher(private val service: AccessibilityService) {
     private var dragY = 0f
     private var dragDisplayId = 0
     private var lastDragTime = 0L
-    private var busy = false
+    private val scrollQueue = app.dexpointer.logic.ScrollDispatchQueue()
+    private var scrollX = 0f
+    private var scrollY = 0f
+    private var scrollDisplayId = 0
+    private var scrollBoundsWidth = 1f
+    private var scrollBoundsHeight = 1f
 
     fun isInteractiveAt(x: Float, y: Float, displayId: Int): Boolean {
         val root = windowRoot(displayId) ?: return false
@@ -105,22 +110,55 @@ class GestureDispatcher(private val service: AccessibilityService) {
     }
 
     fun scroll(x: Float, y: Float, dx: Float, dy: Float, displayId: Int, boundsWidth: Float, boundsHeight: Float) {
+        scrollX = x
+        scrollY = y
+        scrollDisplayId = displayId
+        scrollBoundsWidth = boundsWidth
+        scrollBoundsHeight = boundsHeight
+        val next = scrollQueue.offer(dx, dy) ?: return
+        dispatchScroll(next.first, next.second)
+    }
+
+    private fun dispatchScroll(dx: Float, dy: Float) {
         val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        if (distance < 1f) return
-        val travel = distance.coerceIn(24f, 280f)
+        if (distance < 1f) {
+            scrollQueue.complete()?.let { dispatchScroll(it.first, it.second) }
+            return
+        }
+        val travel = distance.coerceIn(18f, 220f)
         val nx = dx / distance
         val ny = dy / distance
         // Finger/content delta: positive dy means content should move down, so the
         // injected swipe travels downward from the cursor.
-        val startX = x.coerceIn(8f, boundsWidth - 8f)
-        val startY = y.coerceIn(8f, boundsHeight - 8f)
-        val endX = (startX + nx * travel).coerceIn(4f, boundsWidth - 4f)
-        val endY = (startY + ny * travel).coerceIn(4f, boundsHeight - 4f)
+        val startX = scrollX.coerceIn(8f, scrollBoundsWidth - 8f)
+        val startY = scrollY.coerceIn(8f, scrollBoundsHeight - 8f)
+        val endX = (startX + nx * travel).coerceIn(4f, scrollBoundsWidth - 4f)
+        val endY = (startY + ny * travel).coerceIn(4f, scrollBoundsHeight - 4f)
         val path = Path().apply {
             moveTo(startX, startY)
             lineTo(endX, endY)
         }
-        dispatch(path, SCROLL_MS, displayId, null)
+        val stroke = GestureDescription.StrokeDescription(path, 0, SCROLL_MS)
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setDisplayId(scrollDisplayId)
+        }
+        val callback = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                scrollQueue.complete()?.let { dispatchScroll(it.first, it.second) }
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                scrollQueue.complete()?.let { dispatchScroll(it.first, it.second) }
+            }
+        }
+        val accepted = service.dispatchGesture(builder.build(), callback, null)
+        if (!accepted) {
+            Log.w(TAG, "Scroll rejected on display $scrollDisplayId")
+            android.os.Handler(service.mainLooper).postDelayed({
+                scrollQueue.release(dx, dy)?.let { dispatchScroll(it.first, it.second) }
+            }, 24L)
+        }
     }
 
     fun zoom(x: Float, y: Float, scale: Float, displayId: Int, boundsWidth: Float, boundsHeight: Float) {
@@ -177,7 +215,6 @@ class GestureDispatcher(private val service: AccessibilityService) {
         if (!accepted) {
             Log.w(TAG, "Gesture rejected on display $displayId")
         }
-        busy = accepted
     }
 
     private fun performLongClickAt(x: Float, y: Float, displayId: Int): Boolean {
@@ -219,7 +256,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
         private const val TAG = "DexPointerGesture"
         private const val TAP_MS = 48L
         private const val LONG_PRESS_MS = 650L
-        private const val SCROLL_MS = 180L
+        private const val SCROLL_MS = 56L
         private const val ZOOM_MS = 160L
     }
 }

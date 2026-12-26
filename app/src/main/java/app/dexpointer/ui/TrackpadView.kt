@@ -1,6 +1,8 @@
 package app.dexpointer.ui
 
 import android.content.Context
+import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
@@ -12,9 +14,10 @@ import app.dexpointer.logic.PointerSettings
 import app.dexpointer.logic.ScrollMapping
 import app.dexpointer.logic.SidebarSide
 import app.dexpointer.logic.TouchpadGestureRecognizer
+import app.dexpointer.logic.WheelGesture
+import app.dexpointer.logic.WheelPhase
 import app.dexpointer.service.PointerRuntime
 import app.dexpointer.service.SidebarStripView
-import kotlin.math.abs
 
 class TrackpadView @JvmOverloads constructor(
     context: Context,
@@ -23,40 +26,35 @@ class TrackpadView @JvmOverloads constructor(
     private val handler = Handler(Looper.getMainLooper())
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var recognizer = TouchpadGestureRecognizer(slop)
+    private var wheel = WheelGesture(scrollSlopPx = slop * 0.45f, cursorSlopPx = slop * 1.6f)
     private var sidebar: SidebarStripView? = null
     private var sidebarSide = SidebarSide.RIGHT
     private var sidebarWidthPx = 0
-    private var wheelTracking = false
-    private var wheelScrolling = false
-    private var wheelStartX = 0f
-    private var wheelStartY = 0f
-    private var wheelLastY = 0f
-    private val longPressRunnable = Runnable {
-        val actions = recognizer.onLongPressTimeout(android.os.SystemClock.uptimeMillis())
+    private var wheelActive = false
+    private val dragReadyRunnable = Runnable {
+        val actions = recognizer.onHoldTick(android.os.SystemClock.uptimeMillis())
+        PointerRuntime.service?.handlePadActions(actions)
+    }
+    private val rightClickRunnable = Runnable {
+        val actions = recognizer.onHoldTick(android.os.SystemClock.uptimeMillis())
         PointerRuntime.service?.handlePadActions(actions)
     }
 
     fun bind(settings: PointerSettings) {
+        recognizer = TouchpadGestureRecognizer(
+            touchSlopPx = slop,
+            dragHoldMs = settings.dragHoldMs,
+            rightClickHoldMs = settings.rightClickHoldMs,
+        )
         sidebar?.let { removeView(it) }
         sidebarSide = settings.sidebarSide
         val density = resources.displayMetrics.density
-        val strip = SidebarStripView(
-            context = context,
-            onScroll = { },
-            onHaptic = { },
-        ).apply {
-            configure(
-                opacity = settings.sidebarOpacity,
-                hapticIntensity = settings.hapticIntensity,
-                hapticsEnabled = settings.hapticsEnabled,
-                density = density,
-            )
-            // The trackpad owns every touch so a finger that reaches the edge
-            // can keep moving the cursor. The strip is only the wheel drawing.
+        val strip = SidebarStripView(context).apply {
+            configure(settings.sidebarOpacity)
             isClickable = false
             isFocusable = false
         }
-        sidebarWidthPx = (settings.sidebarWidthDp * density).toInt().coerceAtLeast(16)
+        sidebarWidthPx = (settings.sidebarWidthDp * density).toInt().coerceAtLeast(28)
         val params = LayoutParams(sidebarWidthPx, LayoutParams.MATCH_PARENT).apply {
             gravity = if (settings.sidebarSide == SidebarSide.LEFT) {
                 android.view.Gravity.START
@@ -66,20 +64,24 @@ class TrackpadView @JvmOverloads constructor(
         }
         addView(strip, params)
         sidebar = strip
+        updateGestureExclusion()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateGestureExclusion()
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = true
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && inSidebar(event.x)) {
-            wheelTracking = true
-            wheelScrolling = false
-            wheelStartX = event.x
-            wheelStartY = event.y
-            wheelLastY = event.y
+            wheelActive = true
+            wheel.onDown(event.x, event.y)
+            sidebar?.setActive(true)
             return true
         }
-        if (wheelTracking) {
+        if (wheelActive) {
             return handleWheel(event)
         }
         return handlePad(event)
@@ -88,31 +90,35 @@ class TrackpadView @JvmOverloads constructor(
     private fun handleWheel(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                val dx = event.x - wheelStartX
-                val dy = event.y - wheelStartY
-                if (!wheelScrolling && abs(dy) > slop && abs(dy) >= abs(dx)) {
-                    wheelScrolling = true
-                }
-                if (!wheelScrolling && abs(dx) > slop && abs(dx) > abs(dy)) {
-                    // A sideways drag that started on the wheel still moves the cursor.
-                    wheelTracking = false
-                    val down = MotionEvent.obtain(event)
-                    down.action = MotionEvent.ACTION_DOWN
-                    handlePad(down)
-                    down.recycle()
-                    return handlePad(event)
-                }
-                if (wheelScrolling) {
-                    val step = event.y - wheelLastY
-                    wheelLastY = event.y
-                    PointerRuntime.service?.scrollFromSidebar(ScrollMapping.wheelDelta(step), step)
+                val move = wheel.onMove(event.x, event.y)
+                when (move.phase) {
+                    WheelPhase.SCROLLING -> {
+                        if (move.scrollDy != 0f) {
+                            PointerRuntime.service?.scrollFromSidebar(
+                                ScrollMapping.wheelDelta(move.scrollDy),
+                                move.scrollDy,
+                            )
+                        }
+                    }
+                    WheelPhase.CURSOR -> {
+                        PointerRuntime.service?.handlePadActions(
+                            listOf(
+                                app.dexpointer.logic.PadAction(
+                                    app.dexpointer.logic.PadActionType.MOVE,
+                                    move.cursorDx,
+                                    move.cursorDy,
+                                ),
+                            ),
+                        )
+                    }
+                    else -> Unit
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                // A tap on the wheel does nothing.
-                wheelTracking = false
-                wheelScrolling = false
+                wheel.onUp()
+                wheelActive = false
+                sidebar?.setActive(false)
                 return true
             }
         }
@@ -123,22 +129,27 @@ class TrackpadView @JvmOverloads constructor(
         val sample = sampleFrom(event)
         val actions = when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                handler.removeCallbacks(longPressRunnable)
-                handler.postDelayed(longPressRunnable, recognizer.longPressDelayMs())
+                scheduleHolds()
                 recognizer.onDown(sample)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                handler.removeCallbacks(longPressRunnable)
+                cancelHolds()
                 recognizer.onPointerDown(sample)
             }
-            MotionEvent.ACTION_MOVE -> recognizer.onMove(sample)
+            MotionEvent.ACTION_MOVE -> {
+                val moved = recognizer.onMove(sample)
+                if (moved.any { it.type == app.dexpointer.logic.PadActionType.MOVE || it.type == app.dexpointer.logic.PadActionType.DRAG_START }) {
+                    cancelHolds()
+                }
+                moved
+            }
             MotionEvent.ACTION_POINTER_UP -> recognizer.onPointerUp(sample)
             MotionEvent.ACTION_UP -> {
-                handler.removeCallbacks(longPressRunnable)
+                cancelHolds()
                 recognizer.onUp(sample)
             }
             MotionEvent.ACTION_CANCEL -> {
-                handler.removeCallbacks(longPressRunnable)
+                cancelHolds()
                 recognizer.onCancel()
             }
             else -> emptyList()
@@ -149,8 +160,29 @@ class TrackpadView @JvmOverloads constructor(
         return true
     }
 
+    private fun scheduleHolds() {
+        cancelHolds()
+        handler.postDelayed(dragReadyRunnable, recognizer.dragHoldDelayMs())
+        handler.postDelayed(rightClickRunnable, recognizer.rightClickDelayMs())
+    }
+
+    private fun cancelHolds() {
+        handler.removeCallbacks(dragReadyRunnable)
+        handler.removeCallbacks(rightClickRunnable)
+    }
+
     private fun inSidebar(x: Float): Boolean {
         return if (sidebarSide == SidebarSide.LEFT) x <= sidebarWidthPx else x >= width - sidebarWidthPx
+    }
+
+    private fun updateGestureExclusion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || width == 0 || height == 0) return
+        val rect = if (sidebarSide == SidebarSide.LEFT) {
+            Rect(0, 0, sidebarWidthPx, height)
+        } else {
+            Rect(width - sidebarWidthPx, 0, width, height)
+        }
+        systemGestureExclusionRects = listOf(rect)
     }
 
     private fun sampleFrom(event: MotionEvent): PadSample {

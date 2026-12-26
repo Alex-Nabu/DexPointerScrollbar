@@ -8,6 +8,7 @@ enum class PadActionType {
     LEFT_CLICK,
     DOUBLE_CLICK,
     RIGHT_CLICK,
+    DRAG_READY,
     DRAG_START,
     DRAG_MOVE,
     DRAG_END,
@@ -42,7 +43,8 @@ data class PadSample(
  * - move: cursor
  * - tap: left click
  * - double tap: double click
- * - stationary hold: right click
+ * - hold until [dragHoldMs]: drag mode, then a move click-and-drags
+ * - keep holding still until [rightClickHoldMs]: right click
  * - hold then drag, or tap then drag: click-and-drag
  *
  * Two fingers:
@@ -63,14 +65,15 @@ class TouchpadGestureRecognizer(
     private val touchSlopPx: Float,
     private val tapTimeoutMs: Long = 220L,
     private val doubleTapTimeoutMs: Long = 300L,
-    private val holdToDragMs: Long = 180L,
-    private val longPressMs: Long = 480L,
+    private val dragHoldMs: Long = DEFAULT_DRAG_HOLD_MS,
+    private val rightClickHoldMs: Long = DEFAULT_RIGHT_CLICK_HOLD_MS,
     private val multiTapTimeoutMs: Long = 280L,
 ) {
     private enum class Mode {
         IDLE,
         ONE_PENDING,
         ONE_MOVING,
+        DRAG_ARMED,
         DRAGGING,
         RIGHT_CLICKED,
         MULTI,
@@ -89,6 +92,7 @@ class TouchpadGestureRecognizer(
     private var multiStartY = 0f
     private var lastTapUpTime = Long.MIN_VALUE / 4
     private var tapDragArmed = false
+    private var dragReadySent = false
 
     fun onDown(sample: PadSample): List<PadAction> {
         mode = Mode.ONE_PENDING
@@ -100,6 +104,7 @@ class TouchpadGestureRecognizer(
         lastSpan = sample.span
         maxPointers = 1
         multiMoved = false
+        dragReadySent = false
         tapDragArmed = sample.timeMs - lastTapUpTime <= doubleTapTimeoutMs
         return emptyList()
     }
@@ -118,6 +123,7 @@ class TouchpadGestureRecognizer(
         lastSpan = sample.span
         multiMoved = false
         tapDragArmed = false
+        dragReadySent = false
         if (downTime == 0L) downTime = sample.timeMs
         return actions
     }
@@ -133,22 +139,23 @@ class TouchpadGestureRecognizer(
         val fromDown = hypot((sample.x - downX).toDouble(), (sample.y - downY).toDouble()).toFloat()
         lastX = sample.x
         lastY = sample.y
+        val held = sample.timeMs - downTime
         return when (mode) {
             Mode.ONE_PENDING -> {
                 if (fromDown <= touchSlopPx) {
+                    armIfReady(held)
+                } else if (tapDragArmed || held >= dragHoldMs) {
+                    startDrag(dx, dy, announceReady = !dragReadySent && !tapDragArmed)
+                } else {
+                    mode = Mode.ONE_MOVING
+                    listOf(PadAction(PadActionType.MOVE, dx, dy))
+                }
+            }
+            Mode.DRAG_ARMED -> {
+                if (fromDown <= touchSlopPx) {
                     emptyList()
                 } else {
-                    val held = sample.timeMs - downTime
-                    if (tapDragArmed || held >= holdToDragMs) {
-                        mode = Mode.DRAGGING
-                        listOf(
-                            PadAction(PadActionType.DRAG_START),
-                            PadAction(PadActionType.DRAG_MOVE, dx, dy),
-                        )
-                    } else {
-                        mode = Mode.ONE_MOVING
-                        listOf(PadAction(PadActionType.MOVE, dx, dy))
-                    }
+                    startDrag(dx, dy, announceReady = false)
                 }
             }
             Mode.ONE_MOVING -> listOf(PadAction(PadActionType.MOVE, dx, dy))
@@ -157,12 +164,15 @@ class TouchpadGestureRecognizer(
         }
     }
 
-    fun onLongPressTimeout(nowMs: Long): List<PadAction> {
-        if (mode != Mode.ONE_PENDING) return emptyList()
-        if (nowMs - downTime < longPressMs) return emptyList()
-        mode = Mode.RIGHT_CLICKED
-        tapDragArmed = false
-        return listOf(PadAction(PadActionType.RIGHT_CLICK))
+    fun onHoldTick(nowMs: Long): List<PadAction> {
+        if (mode != Mode.ONE_PENDING && mode != Mode.DRAG_ARMED) return emptyList()
+        val held = nowMs - downTime
+        if (held >= rightClickHoldMs) {
+            mode = Mode.RIGHT_CLICKED
+            tapDragArmed = false
+            return listOf(PadAction(PadActionType.RIGHT_CLICK))
+        }
+        return armIfReady(held)
     }
 
     fun onPointerUp(sample: PadSample): List<PadAction> {
@@ -178,10 +188,10 @@ class TouchpadGestureRecognizer(
         val actions = mutableListOf<PadAction>()
         when (mode) {
             Mode.DRAGGING -> actions += PadAction(PadActionType.DRAG_END)
-            Mode.ONE_PENDING -> {
+            Mode.ONE_PENDING, Mode.DRAG_ARMED -> {
                 val duration = sample.timeMs - downTime
                 val moved = hypot((sample.x - downX).toDouble(), (sample.y - downY).toDouble()).toFloat()
-                if (moved <= touchSlopPx && duration <= longPressMs) {
+                if (moved <= touchSlopPx && duration < rightClickHoldMs && mode == Mode.ONE_PENDING) {
                     if (sample.timeMs - lastTapUpTime <= doubleTapTimeoutMs) {
                         actions += PadAction(PadActionType.DOUBLE_CLICK)
                     } else {
@@ -207,7 +217,28 @@ class TouchpadGestureRecognizer(
         return actions
     }
 
-    fun longPressDelayMs(): Long = longPressMs
+    fun dragHoldDelayMs(): Long = dragHoldMs
+
+    fun rightClickDelayMs(): Long = rightClickHoldMs
+
+    private fun armIfReady(held: Long): List<PadAction> {
+        if (mode != Mode.ONE_PENDING || tapDragArmed || dragReadySent || held < dragHoldMs) {
+            return emptyList()
+        }
+        mode = Mode.DRAG_ARMED
+        dragReadySent = true
+        return listOf(PadAction(PadActionType.DRAG_READY))
+    }
+
+    private fun startDrag(dx: Float, dy: Float, announceReady: Boolean): List<PadAction> {
+        mode = Mode.DRAGGING
+        dragReadySent = true
+        val actions = mutableListOf<PadAction>()
+        if (announceReady) actions += PadAction(PadActionType.DRAG_READY)
+        actions += PadAction(PadActionType.DRAG_START)
+        actions += PadAction(PadActionType.DRAG_MOVE, dx, dy)
+        return actions
+    }
 
     private fun onMultiMove(sample: PadSample): List<PadAction> {
         mode = Mode.MULTI
@@ -260,6 +291,17 @@ class TouchpadGestureRecognizer(
         maxPointers = 0
         multiMoved = false
         tapDragArmed = false
+        dragReadySent = false
         downTime = 0L
+    }
+
+    companion object {
+        const val DEFAULT_DRAG_HOLD_MS = 320L
+        const val DEFAULT_RIGHT_CLICK_HOLD_MS = 900L
+        const val MIN_DRAG_HOLD_MS = 150L
+        const val MAX_DRAG_HOLD_MS = 600L
+        const val MIN_RIGHT_CLICK_HOLD_MS = 500L
+        const val MAX_RIGHT_CLICK_HOLD_MS = 1600L
+        const val MIN_HOLD_GAP_MS = 250L
     }
 }

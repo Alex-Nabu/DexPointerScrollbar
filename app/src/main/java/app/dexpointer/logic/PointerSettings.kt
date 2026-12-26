@@ -27,6 +27,8 @@ data class PointerSettings(
     val naturalScroll: Boolean = true,
     val wheelScrollSpeed: Float = ScrollSpeed.DEFAULT,
     val trackpadScrollSpeed: Float = ScrollSpeed.DEFAULT,
+    val dragHoldMs: Long = TouchpadGestureRecognizer.DEFAULT_DRAG_HOLD_MS,
+    val rightClickHoldMs: Long = TouchpadGestureRecognizer.DEFAULT_RIGHT_CLICK_HOLD_MS,
 ) {
     fun sanitized(): PointerSettings = copy(
         cursorSizeDp = cursorSizeDp.coerceIn(MIN_CURSOR_DP, MAX_CURSOR_DP),
@@ -38,7 +40,24 @@ data class PointerSettings(
         autoHideMs = autoHideMs.coerceIn(0L, MAX_AUTO_HIDE_MS),
         wheelScrollSpeed = wheelScrollSpeed.coerceIn(ScrollSpeed.MIN, ScrollSpeed.MAX),
         trackpadScrollSpeed = trackpadScrollSpeed.coerceIn(ScrollSpeed.MIN, ScrollSpeed.MAX),
-    )
+        dragHoldMs = dragHoldMs.coerceIn(
+            TouchpadGestureRecognizer.MIN_DRAG_HOLD_MS,
+            TouchpadGestureRecognizer.MAX_DRAG_HOLD_MS,
+        ),
+        rightClickHoldMs = rightClickHoldMs.coerceIn(
+            TouchpadGestureRecognizer.MIN_RIGHT_CLICK_HOLD_MS,
+            TouchpadGestureRecognizer.MAX_RIGHT_CLICK_HOLD_MS,
+        ),
+    ).let { clean ->
+        val minimumRightClick = clean.dragHoldMs + TouchpadGestureRecognizer.MIN_HOLD_GAP_MS
+        if (clean.rightClickHoldMs >= minimumRightClick) {
+            clean
+        } else {
+            clean.copy(
+                rightClickHoldMs = minimumRightClick.coerceAtMost(TouchpadGestureRecognizer.MAX_RIGHT_CLICK_HOLD_MS),
+            )
+        }
+    }
 
     companion object {
         const val DEFAULT_CURSOR_COLOR: Int = 0xFF111111.toInt()

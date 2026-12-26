@@ -20,6 +20,8 @@ object SettingsCodec {
     const val KEY_NATURAL_SCROLL = "natural_scroll"
     const val KEY_WHEEL_SCROLL_SPEED = "wheel_scroll_speed"
     const val KEY_TRACKPAD_SCROLL_SPEED = "trackpad_scroll_speed"
+    const val KEY_DRAG_HOLD = "drag_hold_ms"
+    const val KEY_RIGHT_CLICK_HOLD = "right_click_hold_ms"
     const val KEY_CURSOR_STYLE = "cursor_style_version"
 
     fun encode(settings: PointerSettings): Map<String, String> {
@@ -40,6 +42,8 @@ object SettingsCodec {
             KEY_NATURAL_SCROLL to clean.naturalScroll.toString(),
             KEY_WHEEL_SCROLL_SPEED to clean.wheelScrollSpeed.toString(),
             KEY_TRACKPAD_SCROLL_SPEED to clean.trackpadScrollSpeed.toString(),
+            KEY_DRAG_HOLD to clean.dragHoldMs.toString(),
+            KEY_RIGHT_CLICK_HOLD to clean.rightClickHoldMs.toString(),
             KEY_CURSOR_STYLE to CURSOR_STYLE_VERSION,
         )
     }
@@ -62,6 +66,8 @@ object SettingsCodec {
             naturalScroll = values[KEY_NATURAL_SCROLL].toBooleanOr(defaults.naturalScroll),
             wheelScrollSpeed = values[KEY_WHEEL_SCROLL_SPEED].toFloatOr(defaults.wheelScrollSpeed),
             trackpadScrollSpeed = values[KEY_TRACKPAD_SCROLL_SPEED].toFloatOr(defaults.trackpadScrollSpeed),
+            dragHoldMs = values[KEY_DRAG_HOLD].toLongOr(defaults.dragHoldMs),
+            rightClickHoldMs = values[KEY_RIGHT_CLICK_HOLD].toLongOr(defaults.rightClickHoldMs),
         ).sanitized()
     }
 
