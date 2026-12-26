@@ -15,6 +15,7 @@ class SettingsCodecTest {
         assertEquals(24f, defaults.cursorSizeDp, 0.01f)
         assertEquals(CursorStyle.ARROW, defaults.cursorStyle)
         assertFalse(defaults.motionTrail)
+        assertFalse(defaults.phoneKeyboard)
         assertTrue(defaults.hapticsEnabled)
     }
 
@@ -40,6 +41,7 @@ class SettingsCodecTest {
             rightClickHoldMs = 1100L,
             cursorStyle = CursorStyle.DOT,
             motionTrail = true,
+            phoneKeyboard = true,
         )
         val decoded = SettingsCodec.decode(SettingsCodec.encode(original))
         assertEquals(original.sanitized(), decoded)

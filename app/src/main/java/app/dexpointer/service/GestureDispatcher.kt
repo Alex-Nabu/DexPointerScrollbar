@@ -5,53 +5,71 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
+import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import app.dexpointer.logic.GestureGate
 import kotlin.math.hypot
 
 class GestureDispatcher(private val service: AccessibilityService) {
+    private val handler = Handler(service.mainLooper)
+    private val gate = GestureGate()
     private var dragStroke: GestureDescription.StrokeDescription? = null
     private var dragX = 0f
     private var dragY = 0f
     private var dragDisplayId = 0
     private var lastDragTime = 0L
+    private var dragToken = 0
+    private var dragActive = false
+    private var lifting = false
+    private var lastAccepted = true
+    private var scrollToken = 0
     private val scrollQueue = app.dexpointer.logic.ScrollDispatchQueue()
     private var scrollX = 0f
     private var scrollY = 0f
     private var scrollDisplayId = 0
     private var scrollBoundsWidth = 1f
     private var scrollBoundsHeight = 1f
+    private var rejectedInARow = 0
+
+    var onNeedsRecovery: (() -> Unit)? = null
 
     fun isInteractiveAt(x: Float, y: Float, displayId: Int): Boolean {
-        val root = windowRoot(displayId) ?: return false
-        val leaf = deepestNodeAt(root, x.toInt(), y.toInt()) ?: return false
-        val chain = ArrayList<app.dexpointer.logic.HoverNode>()
-        var current: AccessibilityNodeInfo? = leaf
-        var depth = 0
-        while (current != null && depth < 6) {
-            val hasClick = current.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
-            chain += app.dexpointer.logic.HoverNode(
-                clickable = current.isClickable,
-                hasClickAction = hasClick,
-                className = current.className?.toString(),
-                roleDescription = null,
-            )
-            current = current.parent
-            depth++
+        return try {
+            val root = windowRoot(displayId) ?: return false
+            val leaf = deepestNodeAt(root, x.toInt(), y.toInt()) ?: return false
+            val chain = ArrayList<app.dexpointer.logic.HoverNode>()
+            var current: AccessibilityNodeInfo? = leaf
+            var depth = 0
+            while (current != null && depth < 6) {
+                val hasClick = current.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+                chain += app.dexpointer.logic.HoverNode(
+                    clickable = current.isClickable,
+                    hasClickAction = hasClick,
+                    className = current.className?.toString(),
+                    roleDescription = null,
+                )
+                current = current.parent
+                depth++
+            }
+            app.dexpointer.logic.HoverTarget.shouldShowHand(chain)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Hover check failed", error)
+            false
         }
-        return app.dexpointer.logic.HoverTarget.shouldShowHand(chain)
     }
 
     fun tap(x: Float, y: Float, displayId: Int) {
+        recoverIfStuck()
         val path = Path().apply { moveTo(x, y) }
-        dispatch(path, TAP_MS, displayId, null)
+        dispatch(path, TAP_MS, displayId)
     }
 
     fun doubleTap(x: Float, y: Float, displayId: Int) {
         tap(x, y, displayId)
-        android.os.Handler(service.mainLooper).postDelayed({ tap(x, y, displayId) }, 90L)
+        handler.postDelayed({ tap(x, y, displayId) }, 90L)
     }
 
     /**
@@ -63,11 +81,14 @@ class GestureDispatcher(private val service: AccessibilityService) {
     fun rightClick(x: Float, y: Float, displayId: Int): Boolean {
         if (performLongClickAt(x, y, displayId)) return true
         val path = Path().apply { moveTo(x, y) }
-        dispatch(path, LONG_PRESS_MS, displayId, null)
+        dispatch(path, LONG_PRESS_MS, displayId)
         return false
     }
 
     fun startDrag(x: Float, y: Float, displayId: Int) {
+        if (dragActive) reset("restart drag")
+        recoverIfStuck()
+        clearDrag()
         dragX = x
         dragY = y
         dragDisplayId = displayId
@@ -75,41 +96,58 @@ class GestureDispatcher(private val service: AccessibilityService) {
         val path = Path().apply { moveTo(x, y) }
         val stroke = GestureDescription.StrokeDescription(path, 0, 1, true)
         dragStroke = stroke
-        dispatchStroke(stroke, displayId)
+        dragActive = true
+        dragToken = dispatchStroke(stroke, displayId, DRAG_TIMEOUT_MS)
+        if (!lastAccepted) {
+            dragActive = false
+            clearDrag()
+        }
     }
 
     fun dragTo(x: Float, y: Float) {
         val stroke = dragStroke ?: return
-        val path = Path().apply {
-            moveTo(dragX, dragY)
-            lineTo(x, y)
+        try {
+            val path = Path().apply {
+                moveTo(dragX, dragY)
+                lineTo(x, y)
+            }
+            val now = SystemClock.uptimeMillis()
+            val duration = (now - lastDragTime).coerceAtLeast(1L)
+            lastDragTime = now
+            dragX = x
+            dragY = y
+            val next = stroke.continueStroke(path, 0, duration, true)
+            dragStroke = next
+            dragToken = dispatchStroke(next, dragDisplayId, DRAG_TIMEOUT_MS)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Drag move failed", error)
+            reset("drag move")
         }
-        val now = SystemClock.uptimeMillis()
-        val duration = (now - lastDragTime).coerceAtLeast(1L)
-        lastDragTime = now
-        dragX = x
-        dragY = y
-        val next = stroke.continueStroke(path, 0, duration, true)
-        dragStroke = next
-        dispatchStroke(next, dragDisplayId)
     }
 
     fun endDrag(x: Float, y: Float) {
         val stroke = dragStroke
-        dragStroke = null
+        dragActive = false
+        clearDrag()
         if (stroke == null) return
-        val path = Path().apply {
-            moveTo(dragX, dragY)
-            lineTo(x, y)
+        try {
+            val path = Path().apply {
+                moveTo(dragX, dragY)
+                lineTo(x, y)
+            }
+            val duration = (SystemClock.uptimeMillis() - lastDragTime).coerceAtLeast(1L)
+            val end = stroke.continueStroke(path, 0, duration, false)
+            dragX = x
+            dragY = y
+            dispatchStroke(end, dragDisplayId, TAP_TIMEOUT_MS)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Drag end failed", error)
+            reset("drag end")
         }
-        val duration = (SystemClock.uptimeMillis() - lastDragTime).coerceAtLeast(1L)
-        val end = stroke.continueStroke(path, 0, duration, false)
-        dragX = x
-        dragY = y
-        dispatchStroke(end, dragDisplayId)
     }
 
     fun scroll(x: Float, y: Float, dx: Float, dy: Float, displayId: Int, boundsWidth: Float, boundsHeight: Float) {
+        recoverIfStuck()
         scrollX = x
         scrollY = y
         scrollDisplayId = displayId
@@ -119,50 +157,9 @@ class GestureDispatcher(private val service: AccessibilityService) {
         dispatchScroll(next.first, next.second)
     }
 
-    private fun dispatchScroll(dx: Float, dy: Float) {
-        val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        if (distance < 1f) {
-            scrollQueue.complete()?.let { dispatchScroll(it.first, it.second) }
-            return
-        }
-        val travel = distance.coerceIn(18f, 220f)
-        val nx = dx / distance
-        val ny = dy / distance
-        // Finger/content delta: positive dy means content should move down, so the
-        // injected swipe travels downward from the cursor.
-        val startX = scrollX.coerceIn(8f, scrollBoundsWidth - 8f)
-        val startY = scrollY.coerceIn(8f, scrollBoundsHeight - 8f)
-        val endX = (startX + nx * travel).coerceIn(4f, scrollBoundsWidth - 4f)
-        val endY = (startY + ny * travel).coerceIn(4f, scrollBoundsHeight - 4f)
-        val path = Path().apply {
-            moveTo(startX, startY)
-            lineTo(endX, endY)
-        }
-        val stroke = GestureDescription.StrokeDescription(path, 0, SCROLL_MS)
-        val builder = GestureDescription.Builder().addStroke(stroke)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            builder.setDisplayId(scrollDisplayId)
-        }
-        val callback = object : AccessibilityService.GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) {
-                scrollQueue.complete()?.let { dispatchScroll(it.first, it.second) }
-            }
-
-            override fun onCancelled(gestureDescription: GestureDescription?) {
-                scrollQueue.complete()?.let { dispatchScroll(it.first, it.second) }
-            }
-        }
-        val accepted = service.dispatchGesture(builder.build(), callback, null)
-        if (!accepted) {
-            Log.w(TAG, "Scroll rejected on display $scrollDisplayId")
-            android.os.Handler(service.mainLooper).postDelayed({
-                scrollQueue.release(dx, dy)?.let { dispatchScroll(it.first, it.second) }
-            }, 24L)
-        }
-    }
-
     fun zoom(x: Float, y: Float, scale: Float, displayId: Int, boundsWidth: Float, boundsHeight: Float) {
         if (scale <= 0f || scale == 1f) return
+        recoverIfStuck()
         val spread = if (scale > 1f) 36f else -36f
         val leftStart = (x - 40f).coerceIn(8f, boundsWidth - 8f)
         val rightStart = (x + 40f).coerceIn(8f, boundsWidth - 8f)
@@ -180,10 +177,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
         val builder = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(left, 0, ZOOM_MS))
             .addStroke(GestureDescription.StrokeDescription(right, 0, ZOOM_MS))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            builder.setDisplayId(displayId)
-        }
-        service.dispatchGesture(builder.build(), null, null)
+        dispatchBuilt(builder, displayId, ZOOM_MS + CALLBACK_SLACK_MS)
     }
 
     /**
@@ -201,7 +195,27 @@ class GestureDispatcher(private val service: AccessibilityService) {
             moveTo(x, startY)
             lineTo(x, endY)
         }
-        dispatch(path, EDGE_SWIPE_MS, displayId, null)
+        dispatch(path, EDGE_SWIPE_MS, displayId)
+    }
+
+    fun backSwipe(displayId: Int, width: Float, height: Float) {
+        if (width < 16f || height < 16f) return
+        val y = (height * 0.5f).coerceIn(8f, height - 8f)
+        val path = Path().apply {
+            moveTo(2f, y)
+            lineTo((width * 0.28f).coerceAtLeast(48f), y)
+        }
+        dispatch(path, 180L, displayId)
+    }
+
+    fun recentsSwipe(displayId: Int, width: Float, height: Float) {
+        if (width < 16f || height < 16f) return
+        val x = (width * 0.5f).coerceIn(8f, width - 8f)
+        val path = Path().apply {
+            moveTo(x, height - 2f)
+            lineTo(x, height * 0.62f)
+        }
+        dispatch(path, 420L, displayId)
     }
 
     fun appSwitch(forward: Boolean, displayId: Int, width: Float, height: Float) {
@@ -212,40 +226,227 @@ class GestureDispatcher(private val service: AccessibilityService) {
             moveTo(startX, y)
             lineTo(endX, y)
         }
-        dispatch(path, 220L, displayId, null)
+        dispatch(path, 220L, displayId)
     }
 
-    private fun dispatch(path: Path, durationMs: Long, displayId: Int, callback: AccessibilityService.GestureResultCallback?) {
+    fun recoverIfStuck() {
+        // A continuing drag stays in flight until the finger lifts. Its age is
+        // not a stuck gesture. Anything else that never reports completion is.
+        if (dragActive) return
+        if (dragStroke != null || gate.isStuck(SystemClock.uptimeMillis(), STUCK_MS) || scrollStuck()) {
+            reset("timeout")
+        }
+    }
+
+    fun reset(reason: String) {
+        Log.w(TAG, "Resetting gesture dispatch: $reason")
+        val strokeToLift = if (dragActive && !lifting) dragStroke else null
+        val liftDisplayId = dragDisplayId
+        val liftX = dragX
+        val liftY = dragY
+        handler.removeCallbacks(timeoutRunnable)
+        gate.reset()
+        scrollQueue.reset()
+        scrollStartedAt = 0L
+        scrollToken = 0
+        dragActive = false
+        clearDrag()
+        rejectedInARow = 0
+        if (strokeToLift != null) liftStroke(strokeToLift, liftDisplayId, liftX, liftY)
+    }
+
+    private var scrollStartedAt = 0L
+
+    private fun scrollStuck(): Boolean {
+        return scrollStartedAt != 0L && SystemClock.uptimeMillis() - scrollStartedAt >= STUCK_MS
+    }
+
+    private val timeoutRunnable = Runnable {
+        if (dragActive) return@Runnable
+        if (dragStroke != null || gate.isStuck(SystemClock.uptimeMillis(), STUCK_MS) || scrollStuck()) {
+            reset("callback timeout")
+        }
+    }
+
+    private fun dispatchScroll(dx: Float, dy: Float) {
+        val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        if (distance < 1f) {
+            scrollQueue.complete()?.let { dispatchScroll(it.first, it.second) }
+            return
+        }
+        val travel = distance.coerceIn(18f, 220f)
+        val nx = dx / distance
+        val ny = dy / distance
+        val startX = scrollX.coerceIn(8f, scrollBoundsWidth - 8f)
+        val startY = scrollY.coerceIn(8f, scrollBoundsHeight - 8f)
+        val endX = (startX + nx * travel).coerceIn(4f, scrollBoundsWidth - 4f)
+        val endY = (startY + ny * travel).coerceIn(4f, scrollBoundsHeight - 4f)
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0, SCROLL_MS)
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setDisplayId(scrollDisplayId)
+        }
+        val token = gate.begin(SystemClock.uptimeMillis())
+        scrollToken = token
+        scrollStartedAt = SystemClock.uptimeMillis()
+        val callback = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                finishScroll(token)
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                finishScroll(token)
+            }
+        }
+        val accepted = dispatchSafely(builder, callback, scrollDisplayId)
+        if (!accepted) {
+            gate.finish(token)
+            scrollToken = 0
+            scrollStartedAt = 0L
+            Log.w(TAG, "Scroll rejected on display $scrollDisplayId")
+            handler.postDelayed({
+                scrollQueue.release(dx, dy)?.let { dispatchScroll(it.first, it.second) }
+            }, 24L)
+        } else {
+            armTimeout(SCROLL_MS + CALLBACK_SLACK_MS)
+        }
+    }
+
+    private fun finishScroll(token: Int) {
+        // A later tap may already own the gate. The scroll still has to release
+        // its queue, or later scrolls stay blocked after that tap.
+        if (token != scrollToken) return
+        scrollToken = 0
+        gate.finish(token)
+        scrollStartedAt = 0L
+        scrollQueue.complete()?.let { dispatchScroll(it.first, it.second) }
+    }
+
+    private fun dispatch(path: Path, durationMs: Long, displayId: Int) {
         val stroke = GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(1L))
-        dispatchStroke(stroke, displayId, callback)
+        dispatchStroke(stroke, displayId, durationMs + CALLBACK_SLACK_MS)
     }
 
     private fun dispatchStroke(
         stroke: GestureDescription.StrokeDescription,
         displayId: Int,
-        callback: AccessibilityService.GestureResultCallback? = null,
-    ) {
+        timeoutMs: Long,
+    ): Int {
         val builder = GestureDescription.Builder().addStroke(stroke)
+        return dispatchBuilt(builder, displayId, timeoutMs)
+    }
+
+    private fun dispatchBuilt(
+        builder: GestureDescription.Builder,
+        displayId: Int,
+        timeoutMs: Long,
+    ): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             builder.setDisplayId(displayId)
         }
-        val accepted = service.dispatchGesture(builder.build(), callback, null)
+        val token = gate.begin(SystemClock.uptimeMillis())
+        val callback = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                gate.finish(token)
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                gate.finish(token)
+                if (dragToken == token) {
+                    dragActive = false
+                    clearDrag()
+                }
+            }
+        }
+        val accepted = dispatchSafely(builder, callback, displayId)
+        lastAccepted = accepted
         if (!accepted) {
+            gate.finish(token)
+            rejectedInARow++
             Log.w(TAG, "Gesture rejected on display $displayId")
+            if (rejectedInARow >= 2) {
+                reset("repeated rejection")
+                onNeedsRecovery?.invoke()
+            }
+        } else {
+            rejectedInARow = 0
+            armTimeout(timeoutMs)
+        }
+        return token
+    }
+
+    private fun dispatchSafely(
+        builder: GestureDescription.Builder,
+        callback: AccessibilityService.GestureResultCallback,
+        displayId: Int,
+    ): Boolean {
+        return try {
+            service.dispatchGesture(builder.build(), callback, handler)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Gesture dispatch failed on display $displayId", error)
+            reset("dispatch exception")
+            onNeedsRecovery?.invoke()
+            false
+        }
+    }
+
+    private fun armTimeout(timeoutMs: Long) {
+        handler.removeCallbacks(timeoutRunnable)
+        handler.postDelayed(timeoutRunnable, timeoutMs.coerceAtLeast(STUCK_MS))
+    }
+
+    private fun clearDrag() {
+        dragStroke = null
+        dragToken = 0
+    }
+
+    /**
+     * Ends a continuing stroke so a cancelled or timed-out drag cannot leave
+     * the display with a pointer still down. Later taps are ignored while that
+     * injected touch stays down, even though the overlay cursor still moves.
+     */
+    private fun liftStroke(
+        stroke: GestureDescription.StrokeDescription,
+        displayId: Int,
+        x: Float,
+        y: Float,
+    ) {
+        if (lifting) return
+        lifting = true
+        try {
+            val path = Path().apply {
+                moveTo(x, y)
+                lineTo(x, y + 1f)
+            }
+            val end = stroke.continueStroke(path, 0, 16L, false)
+            dispatchStroke(end, displayId, TAP_TIMEOUT_MS)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Could not lift a stuck drag on display $displayId", error)
+        } finally {
+            lifting = false
         }
     }
 
     private fun performLongClickAt(x: Float, y: Float, displayId: Int): Boolean {
-        val root = windowRoot(displayId) ?: return false
-        val node = deepestNodeAt(root, x.toInt(), y.toInt()) ?: return false
-        var current: AccessibilityNodeInfo? = node
-        while (current != null) {
-            if (current.isLongClickable && current.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
-                return true
+        return try {
+            val root = windowRoot(displayId) ?: return false
+            val node = deepestNodeAt(root, x.toInt(), y.toInt()) ?: return false
+            var current: AccessibilityNodeInfo? = node
+            while (current != null) {
+                if (current.isLongClickable && current.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
+                    return true
+                }
+                current = current.parent
             }
-            current = current.parent
+            false
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Long click failed", error)
+            false
         }
-        return false
     }
 
     private fun windowRoot(displayId: Int): AccessibilityNodeInfo? {
@@ -282,5 +483,9 @@ class GestureDispatcher(private val service: AccessibilityService) {
         private const val SCROLL_MS = 56L
         private const val ZOOM_MS = 160L
         private const val EDGE_SWIPE_MS = 140L
+        private const val CALLBACK_SLACK_MS = 450L
+        private const val TAP_TIMEOUT_MS = 500L
+        private const val DRAG_TIMEOUT_MS = 1_200L
+        private const val STUCK_MS = 900L
     }
 }

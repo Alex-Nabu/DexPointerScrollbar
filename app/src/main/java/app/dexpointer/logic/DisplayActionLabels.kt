@@ -4,7 +4,7 @@ enum class DisplayAction {
     BACK,
     HOME,
     RECENTS,
-    NOTIFICATIONS,
+    CLOSE,
     ALL_APPS,
 }
 
@@ -25,16 +25,16 @@ object DisplayActionLabels {
         if (displayHeight <= 0) return false
         val band = (displayHeight * 0.16f).toInt().coerceAtLeast(48)
         return when (action) {
-            DisplayAction.NOTIFICATIONS -> top <= band
+            DisplayAction.CLOSE -> top <= band
             else -> bottom >= displayHeight - band
         }
     }
 
     private fun phrases(action: DisplayAction): List<String> = when (action) {
-        DisplayAction.BACK -> listOf("navigate up", "뒤로가기", "뒤로", "back")
+        DisplayAction.BACK -> listOf("navigate up", "go back", "뒤로가기", "뒤로", "back")
         DisplayAction.HOME -> listOf("home", "홈")
-        DisplayAction.RECENTS -> listOf("recent apps", "recents", "overview", "최근 앱", "최근")
-        DisplayAction.NOTIFICATIONS -> listOf("notifications", "notification", "알림")
+        DisplayAction.RECENTS -> listOf("recent apps", "view recent apps", "recents", "overview", "최근 앱", "최근")
+        DisplayAction.CLOSE -> listOf("close window", "close app", "close", "닫기", "close_window")
         DisplayAction.ALL_APPS -> listOf("all apps", "app drawer", "apps", "앱스", "앱")
     }
 }

@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.content.Intent
 import android.graphics.Rect
 import android.os.Build
+import android.os.Handler
 import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
@@ -13,30 +14,58 @@ import app.dexpointer.logic.DisplayAction
 import app.dexpointer.logic.DisplayActionLabels
 
 /**
- * Sends Back, Home, Recents, Notifications, and Apps to the display the
- * cursor is on. [AccessibilityService.performGlobalAction] has no display id
- * and always hits the phone, so an external DeX display is handled by
- * clicking that display's system controls, with a display-targeted Home
- * launch when the taskbar node is missing.
+ * Sends Back, Home, Recents, Close, and Apps to the display the cursor is on.
+ * [AccessibilityService.performGlobalAction] has no display id and always hits
+ * the phone, so an external DeX display uses that display's own controls and
+ * display-targeted gestures.
  */
 class DisplayActions(
     private val service: AccessibilityService,
     private val gestures: GestureDispatcher,
+    private val handler: Handler,
 ) {
     fun perform(action: DisplayAction, displayId: Int, displayWidth: Float, displayHeight: Float): Boolean {
+        return try {
+            performUnsafe(action, displayId, displayWidth, displayHeight)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Display action $action failed on display $displayId", error)
+            gestures.reset("display action")
+            false
+        }
+    }
+
+    private fun performUnsafe(
+        action: DisplayAction,
+        displayId: Int,
+        displayWidth: Float,
+        displayHeight: Float,
+    ): Boolean {
         if (displayId == Display.DEFAULT_DISPLAY) {
             return performOnPhone(action)
         }
+        if (action == DisplayAction.CLOSE) {
+            return closeTopWindow(displayId, displayHeight.toInt())
+        }
         if (clickSystemControl(action, displayId, displayHeight.toInt())) return true
         if (action == DisplayAction.HOME && launchHome(displayId)) return true
-        if (action == DisplayAction.NOTIFICATIONS) {
+        if (action == DisplayAction.BACK) {
+            gestures.backSwipe(displayId, displayWidth, displayHeight)
+            return true
+        }
+        if (action == DisplayAction.RECENTS) {
             gestures.edgeSwipe(
-                top = true,
+                top = false,
                 displayId = displayId,
                 width = displayWidth,
                 height = displayHeight,
                 anchorX = displayWidth / 2f,
             )
+            handler.postDelayed({
+                val clicked = runCatching {
+                    clickSystemControl(DisplayAction.RECENTS, displayId, displayHeight.toInt())
+                }.getOrDefault(false)
+                if (!clicked) gestures.recentsSwipe(displayId, displayWidth, displayHeight)
+            }, 450L)
             return true
         }
         Log.i(TAG, "No DeX control found for $action on display $displayId")
@@ -44,11 +73,13 @@ class DisplayActions(
     }
 
     private fun performOnPhone(action: DisplayAction): Boolean {
+        if (action == DisplayAction.CLOSE) {
+            return closeTopWindow(Display.DEFAULT_DISPLAY, 0)
+        }
         val global = when (action) {
             DisplayAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
             DisplayAction.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
             DisplayAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
-            DisplayAction.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
             DisplayAction.ALL_APPS -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     AccessibilityService.GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS
@@ -56,8 +87,56 @@ class DisplayActions(
                     AccessibilityService.GLOBAL_ACTION_RECENTS
                 }
             }
+            DisplayAction.CLOSE -> return false
         }
         return service.performGlobalAction(global)
+    }
+
+    private fun closeTopWindow(displayId: Int, displayHeight: Int): Boolean {
+        val windows = windowsOn(displayId)
+            .filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+        val target = windows.firstOrNull { it.isFocused && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            ?: windows.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            ?: windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            ?: windows.firstOrNull { it.isFocused }
+        val root = target?.root ?: return false
+        val close = findClose(root, displayHeight, depth = 0) ?: return dismiss(root)
+        return click(close, displayId)
+    }
+
+    private fun findClose(node: AccessibilityNodeInfo, displayHeight: Int, depth: Int): AccessibilityNodeInfo? {
+        if (depth > 24) return null
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        val labelMatch = DisplayActionLabels.matches(
+            DisplayAction.CLOSE,
+            node.text?.toString(),
+            node.contentDescription?.toString(),
+            node.viewIdResourceName,
+        )
+        val inCaption = displayHeight <= 0 || bounds.top <= (displayHeight * 0.18f).toInt().coerceAtLeast(64)
+        if (labelMatch && inCaption && (node.isClickable || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })) {
+            return node
+        }
+        for (i in node.childCount - 1 downTo 0) {
+            val child = node.getChild(i) ?: continue
+            val found = findClose(child, displayHeight, depth + 1)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun dismiss(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        while (current != null) {
+            if (current.actionList.any { it.id == AccessibilityNodeInfo.ACTION_DISMISS } &&
+                current.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
+            ) {
+                return true
+            }
+            current = current.parent
+        }
+        return false
     }
 
     private fun clickSystemControl(action: DisplayAction, displayId: Int, displayHeight: Int): Boolean {

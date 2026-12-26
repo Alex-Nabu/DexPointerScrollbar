@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">DeX Pointer</string>
     <string name="accessibility_summary">Draws a mouse pointer and turns the phone into a DeX-style touchpad.</string>
-    <string name="accessibility_description">DeX Pointer uses accessibility access to draw a cursor on the phone or a Samsung DeX display and to tap, drag, and scroll at that cursor. It does not send screen content off the device. Window content is read to deliver a right click, to show a hand pointer over links and clickable items, and to send Back, Home, Recents, and Notifications to the DeX display the cursor is on.</string>
+    <string name="accessibility_description">DeX Pointer uses accessibility access to draw a cursor on the phone or a Samsung DeX display and to tap, drag, and scroll at that cursor. It does not send screen content off the device. Window content is read to deliver a right click, to show a hand pointer over links and clickable items, and to send Back, Home, Recents, and Close to the display the cursor is on.</string>
     <string name="notification_channel">Pointer controls</string>
     <string name="notification_channel_desc">Show or hide the DeX Pointer cursor</string>
     <string name="notification_text">Pointer on %1$s</string>
@@ -32,7 +32,10 @@
     <string name="btn_back">Back</string>
     <string name="btn_home">Home</string>
     <string name="btn_recents">Recents</string>
-    <string name="btn_notifications">Notifications</string>
+    <string name="btn_close">Close</string>
+    <string name="phone_keyboard_hint">Type here to enter text on the other display</string>
+    <string name="setting_phone_keyboard">Show phone keyboard when a text field is focused</string>
+    <string name="pointer_recovered">Pointer recovered.</string>
     <string name="setting_cursor_size">Cursor size: %1$d dp</string>
     <string name="setting_speed">Cursor speed: %1$.2f</string>
     <string name="setting_accel">Acceleration: %1$.2f</string>

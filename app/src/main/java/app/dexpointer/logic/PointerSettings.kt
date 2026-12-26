@@ -31,6 +31,7 @@ data class PointerSettings(
     val rightClickHoldMs: Long = TouchpadGestureRecognizer.DEFAULT_RIGHT_CLICK_HOLD_MS,
     val cursorStyle: CursorStyle = CursorStyle.ARROW,
     val motionTrail: Boolean = false,
+    val phoneKeyboard: Boolean = false,
 ) {
     fun sanitized(): PointerSettings = copy(
         cursorSizeDp = cursorSizeDp.coerceIn(MIN_CURSOR_DP, MAX_CURSOR_DP),

@@ -35,6 +35,8 @@ class OverlayHost(
 
     val displayId: Int get() = attachedDisplayId
 
+    fun isAttached(): Boolean = root != null && windowManager != null
+
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!framesRunning) return

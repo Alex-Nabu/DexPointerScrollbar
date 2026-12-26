@@ -28,6 +28,16 @@
         android:textAppearance="?attr/textAppearanceBodySmall"
         android:textColor="?attr/colorOnSurfaceVariant" />
 
+    <EditText
+        android:id="@+id/phoneInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:hint="@string/phone_keyboard_hint"
+        android:imeOptions="actionDone"
+        android:inputType="text"
+        android:visibility="gone" />
+
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -78,12 +88,12 @@
             android:text="@string/btn_recents" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnNotifications"
+            android:id="@+id/btnClose"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_weight="1"
-            android:text="@string/btn_notifications" />
+            android:text="@string/btn_close" />
     </LinearLayout>
 </LinearLayout>

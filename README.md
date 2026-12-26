@@ -22,7 +22,7 @@ The pointer defaults to a thick DeX-style arrow head with no stem: black, with a
   - Four-finger tap opens the Apps screen on Android 12 and later.
 - Scroll wheel on the phone trackpad, on the left or right edge. The default side is the right. The wheel is not drawn on the DeX or external display. Press the wheel, then drag up or down to keep scrolling, including after a pause. The wheel ticks with haptic feedback. Tapping the wheel does nothing.
 - Hold timing: the first vibration means drag mode is ready, and moving then click-and-drags. Holding still longer right-clicks and gives two vibrations. Both hold times are adjustable in Settings, and the right-click hold stays longer than the drag hold.
-- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, and which display the pointer uses. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
+- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, phone keyboard, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, and which display the pointer uses. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
 - The cursor is drawn on a Choreographer frame loop. The overlay window stays put, and the cursor view moves with translation. The overlay asks the display for its highest refresh rate at the current resolution.
 - Material 3 screens with dynamic color on Android 12 and later, and a light or dark fallback theme.
 - Onboarding that opens Accessibility settings and explains restricted settings for sideloaded installs.
@@ -112,9 +112,22 @@ Limits:
 - True immersive fullscreen is outside this path. The reveal is aimed at maximized windows whose caption auto-hides.
 - This has to be confirmed on the phone. The build machine has no DeX display.
 
+### Keyboard on DeX
+
+The trackpad activity uses `FLAG_NOT_FOCUSABLE` and does not take input-method focus. Touching the phone trackpad therefore leaves the DeX app focused, so the on-screen keyboard on the glasses stays up and the cursor can click its keys. The cursor overlay is also not focusable and not touchable.
+
+Settings has **Show phone keyboard when a text field is focused**, off by default. When it is on, the service watches accessibility focus events. If an editable field is focused, the trackpad shows a phone text field, the trackpad window may take keyboard focus, and typing is written into the DeX field with `ACTION_SET_TEXT`. The default remains clicking the DeX keyboard.
+
 ### Trackpad buttons on DeX
 
-Back, Home, Recents, and Notifications use `performGlobalAction` only while the cursor is on the phone. That API has no display id and otherwise acts on the phone. While the cursor is on a DeX display, the service looks through `windowsOnAllDisplays` for that display's system controls and clicks the matching Back, Home, Recents, Notifications, or Apps node. If Home is missing, it launches the Home intent on that display. If Notifications is missing, it swipes down from the top of that display. If no DeX control is found, the button does not fall back to the phone.
+Back, Home, and Recents use `performGlobalAction` only while the cursor is on the phone. That API has no display id and otherwise acts on the phone. While the cursor is on a DeX display:
+
+- Back first clicks that display's Back control in the accessibility tree. If that control is missing, it sends a left-edge back swipe on the same display with `GestureDescription.setDisplayId`.
+- Recents first clicks the Recents control. If it is missing, it swipes up from the bottom to reveal the taskbar, tries the Recents control again, and then sends a longer swipe up from the bottom of that display.
+- Home clicks the Home control, or launches the Home intent on that display.
+- Close replaces the old Notifications button. It clicks the close button on the focused or top window's caption, and uses `ACTION_DISMISS` when that is what the window offers.
+
+A failed action shows a short toast and does not stop the service. The earlier Back/Recents failure left the overlay cursor moving while taps, long-presses, and drags did nothing until the glasses were replugged. Taps were not held behind a busy flag. A scroll stayed marked busy when `dispatchGesture` was accepted and neither completion callback ran, and a cancelled continuing drag could leave its stroke in place. Dispatch now clears that state on completion, cancellation, rejection, exception, and timeout. A gesture that never reports back is timed out, and a stuck drag is lifted, so the next click is still sent. The target display is checked again before each action, and a watchdog rebuilds the overlay if the display or overlay is gone or gestures keep getting rejected.
 
 ### DeX limitations
 
