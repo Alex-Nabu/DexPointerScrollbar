@@ -44,9 +44,22 @@ The pointer defaults to a thick DeX-style arrow head with no stem: black, with a
 
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`.
 
+## GitHub releases
+
+Pushing a tag such as `v1.0.0` runs `.github/workflows/release.yml`. The workflow runs the unit tests, builds an APK, and publishes a GitHub Release with `DeX-Pointer-<version>.apk` attached. For `v1.0.0` the file is `DeX-Pointer-1.0.0.apk`.
+
+If the repository has no signing secrets, the workflow attaches the debug-signed APK so it can be installed without a store. To sign later release builds with your own key, add these repository secrets under **Settings → Secrets and variables → Actions**. Do not commit the keystore or the passwords.
+
+- `KEYSTORE_BASE64`: the keystore file encoded as base64, for example `base64 -w 0 release.keystore`
+- `KEYSTORE_PASSWORD`: the keystore password
+- `KEY_ALIAS`: the key alias
+- `KEY_PASSWORD`: the key password
+
+When all four secrets are present, the workflow builds `assembleRelease` and signs that APK. The version in the file name comes from the tag with the leading `v` removed.
+
 ## Install and sideload
 
-1. Copy `app-debug.apk` to the phone, or run `adb install -r app-debug.apk`.
+1. Download `DeX-Pointer-<version>.apk` from the GitHub Releases page, or copy a local `app-debug.apk` to the phone, or run `adb install -r app-debug.apk`.
 2. Open the APK and allow installs from that source if Android asks.
 3. On Android 13 and later, a sideloaded accessibility app is often blocked by restricted settings. Open **App info** for DeX Pointer, tap the overflow menu, choose **Allow restricted settings**, then enable the service.
 4. Open DeX Pointer and follow the setup screen.
