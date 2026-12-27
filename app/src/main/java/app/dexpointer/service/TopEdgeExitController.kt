@@ -59,6 +59,10 @@ class TopEdgeExitController(
         }
         if (!fired) return
         Log.i(TaskbarExit.TAG, "top-edge dwell fired on display $displayId at y=${cursor.y}")
+        if (taskbarExit.taskbarVisible(displayId, bounds.height)) {
+            Log.i(TaskbarExit.TAG, "taskbar already visible; top-edge dwell ignored")
+            return
+        }
         onTriggered()
         taskbarExit.exitFullscreen(displayId, bounds.width, bounds.height)
     }

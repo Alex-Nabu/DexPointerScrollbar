@@ -14,16 +14,56 @@ class TaskbarSettleTest {
     @Test
     fun acceptsTheTaskbarOnceItIsOnScreen() {
         assertTrue(TaskbarSettle.isSettled(top = 1024, bottom = 1080, displayHeight = 1080))
-        assertTrue(TaskbarSettle.isSettled(top = 1024, bottom = 1084, displayHeight = 1080))
-        assertFalse(TaskbarSettle.isSettled(top = 1024, bottom = 1085, displayHeight = 1080))
+        assertTrue(TaskbarSettle.isSettled(top = 1024, bottom = 1082, displayHeight = 1080))
+        assertFalse(TaskbarSettle.isSettled(top = 1024, bottom = 1083, displayHeight = 1080))
         assertFalse(TaskbarSettle.isSettled(top = 1060, bottom = 1080, displayHeight = 1080))
     }
 
     @Test
-    fun clicksAfterTheSettleDelayWhenTheBoundsNeverFinishMoving() {
-        assertFalse(TaskbarSettle.readyToClick(settled = false, appearedAtMs = null, nowMs = 200L))
-        assertFalse(TaskbarSettle.readyToClick(settled = false, appearedAtMs = 100L, nowMs = 209L))
-        assertTrue(TaskbarSettle.readyToClick(settled = false, appearedAtMs = 100L, nowMs = 210L))
-        assertTrue(TaskbarSettle.readyToClick(settled = true, appearedAtMs = 100L, nowMs = 100L))
+    fun waitsAfterTheTaskbarSettlesBeforeClicking() {
+        assertFalse(
+            TaskbarSettle.readyToClick(
+                settled = true,
+                appearedAtMs = 100L,
+                settledAtMs = 200L,
+                nowMs = 299L,
+            ),
+        )
+        assertTrue(
+            TaskbarSettle.readyToClick(
+                settled = true,
+                appearedAtMs = 100L,
+                settledAtMs = 200L,
+                nowMs = 300L,
+            ),
+        )
+    }
+
+    @Test
+    fun clicksAfterTheMidSlideWaitWhenTheBoundsNeverFinishMoving() {
+        assertFalse(
+            TaskbarSettle.readyToClick(
+                settled = false,
+                appearedAtMs = null,
+                settledAtMs = null,
+                nowMs = 500L,
+            ),
+        )
+        assertFalse(
+            TaskbarSettle.readyToClick(
+                settled = false,
+                appearedAtMs = 100L,
+                settledAtMs = null,
+                nowMs = 449L,
+            ),
+        )
+        assertTrue(
+            TaskbarSettle.readyToClick(
+                settled = false,
+                appearedAtMs = 100L,
+                settledAtMs = null,
+                nowMs = 450L,
+            ),
+        )
     }
 }
