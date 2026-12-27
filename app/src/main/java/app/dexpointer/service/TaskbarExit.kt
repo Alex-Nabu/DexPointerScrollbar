@@ -14,13 +14,13 @@ import app.dexpointer.logic.TaskbarIconMatcher
 import app.dexpointer.logic.TaskbarSettle
 
 /**
- * Leaves DeX fullscreen by clicking the active app's taskbar icon twice.
+ * Leaves DeX fullscreen by clicking the active app's taskbar icon.
  *
- * The first click minimizes the app. The second restores it out of fullscreen.
- * The two clicks are about 40 ms apart so the icon does not vanish first.
- * If immersive fullscreen has hidden the taskbar, a short off-center bottom
- * swipe reveals it. The clicks wait until the taskbar has finished sliding
- * on-screen, then run about 40 ms apart.
+ * When the taskbar is already visible, the icon is clicked twice about 40 ms
+ * apart: the first click minimizes the app, and the second restores it out of
+ * fullscreen. When immersive fullscreen has hidden the taskbar, a short
+ * off-center bottom swipe reveals it. The click waits until the taskbar has
+ * finished sliding on-screen, then clicks the icon once.
  * The visible cursor stays where the user left it.
  */
 class TaskbarExit(
@@ -47,12 +47,12 @@ class TaskbarExit(
         Log.i(TAG, "active title=$title package=$packageName label=$appLabel display=$displayId")
 
         if (findTaskbar(windows, displayHeight.toInt()) != null) {
-            Log.i(TAG, "taskbar already visible; reveal skipped")
-            clickActiveIcon(displayId, displayHeight.toInt(), labels, token)
+            Log.i(TAG, "taskbar already visible; reveal skipped; 2 clicks")
+            clickActiveIcon(displayId, displayHeight.toInt(), labels, token, clickTwice = true)
             return
         }
 
-        Log.i(TAG, "taskbar hidden on display $displayId; revealing with bottom swipe")
+        Log.i(TAG, "taskbar hidden on display $displayId; revealing with bottom swipe; 1 click")
         val revealStartedAt = SystemClock.uptimeMillis()
         gestures.revealHiddenTaskbarSwipe(displayId, displayWidth, displayHeight)
         pollForTaskbar(displayId, displayHeight.toInt(), labels, token, revealStartedAt, appearedAt = null)
@@ -80,7 +80,7 @@ class TaskbarExit(
             if (TaskbarSettle.readyToClick(settled, firstSeenAt, now)) {
                 val reason = if (settled) "settled" else "settle delay"
                 Log.i(TAG, "taskbar $reason after ${elapsed}ms bounds=$bounds")
-                clickActiveIcon(displayId, displayHeight, labels, token)
+                clickActiveIcon(displayId, displayHeight, labels, token, clickTwice = false)
                 return
             }
             Log.i(TAG, "taskbar still sliding after ${elapsed}ms bounds=$bounds")
@@ -89,7 +89,7 @@ class TaskbarExit(
             return
         } else if (appearedAt != null && elapsed >= TaskbarSettle.TIMEOUT_MS + TaskbarSettle.SETTLE_DELAY_MS) {
             Log.i(TAG, "taskbar did not settle within ${elapsed}ms")
-            clickActiveIcon(displayId, displayHeight, labels, token)
+            clickActiveIcon(displayId, displayHeight, labels, token, clickTwice = false)
             return
         }
         handler.postAtTime(
@@ -113,6 +113,7 @@ class TaskbarExit(
         displayHeight: Int,
         labels: List<String>,
         token: Int,
+        clickTwice: Boolean,
     ) {
         if (token != attempt) return
         val taskbar = findTaskbar(windowsOn(displayId), displayHeight)
@@ -147,12 +148,17 @@ class TaskbarExit(
         val firstAt = SystemClock.uptimeMillis()
         val first = click(target, displayId, saved)
         Log.i(TAG, "first click at ${firstAt} outcome=$first")
+        if (!clickTwice) {
+            Log.i(TAG, "1 click (fullscreen)")
+            return
+        }
         handler.postAtTime(
             {
                 if (token != attempt) return@postAtTime
                 val secondAt = SystemClock.uptimeMillis()
                 val second = secondClick(displayId, displayHeight, labels, saved)
                 Log.i(TAG, "second click at ${secondAt} outcome=$second delay=${secondAt - firstAt}ms")
+                Log.i(TAG, "2 clicks (taskbar already visible)")
             },
             TOKEN,
             SystemClock.uptimeMillis() + SECOND_CLICK_DELAY_MS,

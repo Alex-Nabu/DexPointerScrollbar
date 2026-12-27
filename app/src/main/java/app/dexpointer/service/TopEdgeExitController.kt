@@ -10,7 +10,7 @@ import app.dexpointer.logic.TopEdgeDwell
 
 /**
  * On a DeX display, a short dwell at the top edge exits fullscreen by
- * double-clicking the active app's taskbar icon.
+ * clicking the active app's taskbar icon.
  */
 class TopEdgeExitController(
     private val handler: Handler,
