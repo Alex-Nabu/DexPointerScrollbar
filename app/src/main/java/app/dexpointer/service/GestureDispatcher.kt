@@ -251,8 +251,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
 
     /**
      * Touch swipe inward from the top or bottom edge of [displayId].
-     * The bottom-edge call is the taskbar fallback. Recents also uses a bottom
-     * swipe. The top-edge path is unused by cursor parking.
+     * Recents uses the bottom swipe. Cursor parking does not inject an edge swipe.
      */
     fun edgeSwipe(top: Boolean, displayId: Int, width: Float, height: Float, anchorX: Float) {
         if (width < 16f || height < 16f) return
@@ -264,6 +263,20 @@ class GestureDispatcher(private val service: AccessibilityService) {
             lineTo(x, endY)
         }
         dispatch(path, EDGE_SWIPE_MS, displayId)
+    }
+
+    /**
+     * Short upward swipe from the bottom center, used only to reveal a hidden
+     * DeX taskbar before the top-edge fullscreen exit clicks its icon.
+     */
+    fun revealTaskbarSwipe(displayId: Int, width: Float, height: Float) {
+        if (width < 16f || height < 160f) return
+        val x = (width / 2f).coerceIn(8f, width - 8f)
+        val path = Path().apply {
+            moveTo(x, height - 1f)
+            lineTo(x, height - 150f)
+        }
+        dispatch(path, REVEAL_TASKBAR_MS, displayId)
     }
 
     fun backSwipe(displayId: Int, width: Float, height: Float) {
@@ -654,6 +667,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
         private const val SCROLL_MS = 56L
         private const val ZOOM_MS = 160L
         private const val EDGE_SWIPE_MS = 140L
+        private const val REVEAL_TASKBAR_MS = 180L
         private const val CALLBACK_SLACK_MS = 450L
         private const val TAP_TIMEOUT_MS = 500L
         private const val DRAG_TIMEOUT_MS = 1_200L

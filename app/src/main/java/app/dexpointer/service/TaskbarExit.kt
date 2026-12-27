@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
+import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -15,6 +16,9 @@ import app.dexpointer.logic.TaskbarIconMatcher
  * Leaves DeX fullscreen by clicking the active app's taskbar icon twice.
  *
  * The first click minimizes the app. The second restores it out of fullscreen.
+ * The two clicks are about 40 ms apart so the icon does not vanish first.
+ * If immersive fullscreen has hidden the taskbar, a short bottom swipe reveals
+ * it and the clicks run as soon as the taskbar window appears.
  * The visible cursor stays where the user left it.
  */
 class TaskbarExit(
@@ -22,7 +26,16 @@ class TaskbarExit(
     private val gestures: GestureDispatcher,
     private val handler: Handler,
 ) {
-    fun exitFullscreen(displayId: Int, displayHeight: Float) {
+    private var attempt = 0
+
+    fun reset() {
+        attempt += 1
+        handler.removeCallbacksAndMessages(TOKEN)
+    }
+
+    fun exitFullscreen(displayId: Int, displayWidth: Float, displayHeight: Float) {
+        reset()
+        val token = attempt
         val windows = windowsOn(displayId)
         val active = activeApp(windows)
         val title = active?.title?.toString()
@@ -31,14 +44,54 @@ class TaskbarExit(
         val labels = TaskbarIconMatcher.labels(title, packageName, appLabel)
         Log.i(TAG, "active title=$title package=$packageName label=$appLabel display=$displayId")
 
-        val taskbar = findTaskbar(windows, displayHeight.toInt())
-        if (taskbar == null) {
-            Log.i(TAG, "taskbar window not found on display $displayId")
+        if (findTaskbar(windows, displayHeight.toInt()) != null) {
+            Log.i(TAG, "taskbar already visible; reveal skipped")
+            clickActiveIcon(displayId, displayHeight.toInt(), labels, token)
             return
         }
-        val root = taskbar.root
-        if (root == null) {
-            Log.i(TAG, "taskbar window has no root on display $displayId")
+
+        Log.i(TAG, "taskbar hidden on display $displayId; revealing with bottom swipe")
+        val revealStartedAt = SystemClock.uptimeMillis()
+        gestures.revealTaskbarSwipe(displayId, displayWidth, displayHeight)
+        pollForTaskbar(displayId, displayHeight.toInt(), labels, token, revealStartedAt)
+    }
+
+    private fun pollForTaskbar(
+        displayId: Int,
+        displayHeight: Int,
+        labels: List<String>,
+        token: Int,
+        revealStartedAt: Long,
+    ) {
+        if (token != attempt) return
+        val elapsed = SystemClock.uptimeMillis() - revealStartedAt
+        if (findTaskbar(windowsOn(displayId), displayHeight) != null) {
+            Log.i(TAG, "taskbar appeared after ${elapsed}ms")
+            clickActiveIcon(displayId, displayHeight, labels, token)
+            return
+        }
+        if (elapsed >= REVEAL_TIMEOUT_MS) {
+            Log.i(TAG, "taskbar did not appear within ${elapsed}ms")
+            return
+        }
+        handler.postAtTime(
+            { pollForTaskbar(displayId, displayHeight, labels, token, revealStartedAt) },
+            TOKEN,
+            SystemClock.uptimeMillis() + REVEAL_POLL_MS,
+        )
+    }
+
+    private fun clickActiveIcon(
+        displayId: Int,
+        displayHeight: Int,
+        labels: List<String>,
+        token: Int,
+    ) {
+        if (token != attempt) return
+        val taskbar = findTaskbar(windowsOn(displayId), displayHeight)
+        val root = taskbar?.root
+        if (taskbar == null || root == null) {
+            Log.i(TAG, "taskbar window not found on display $displayId")
             return
         }
         Log.i(TAG, "taskbar window found bounds=${boundsOf(taskbar)} package=${root.packageName}")
@@ -51,8 +104,7 @@ class TaskbarExit(
                     "state=${stateOf(node)} selected=${node.isSelected} clickable=${node.isClickable}",
             )
         }
-        val icons = nodes.map(::iconOf)
-        val chosen = TaskbarIconMatcher.choose(icons, labels)
+        val chosen = TaskbarIconMatcher.choose(nodes.map(::iconOf), labels)
         if (chosen == null) {
             Log.i(TAG, "no taskbar icon matched labels=$labels")
             return
@@ -64,12 +116,19 @@ class TaskbarExit(
             TAG,
             "clicking taskbar node text=${target.text} desc=${target.contentDescription} bounds=$saved",
         )
+        val firstAt = SystemClock.uptimeMillis()
         val first = click(target, displayId, saved)
-        Log.i(TAG, "first click outcome=$first")
-        handler.postDelayed({
-            val second = secondClick(displayId, displayHeight.toInt(), labels, saved)
-            Log.i(TAG, "second click outcome=$second")
-        }, SECOND_CLICK_DELAY_MS)
+        Log.i(TAG, "first click at ${firstAt} outcome=$first")
+        handler.postAtTime(
+            {
+                if (token != attempt) return@postAtTime
+                val secondAt = SystemClock.uptimeMillis()
+                val second = secondClick(displayId, displayHeight, labels, saved)
+                Log.i(TAG, "second click at ${secondAt} outcome=$second delay=${secondAt - firstAt}ms")
+            },
+            TOKEN,
+            SystemClock.uptimeMillis() + SECOND_CLICK_DELAY_MS,
+        )
     }
 
     private fun secondClick(
@@ -182,6 +241,9 @@ class TaskbarExit(
 
     companion object {
         const val TAG = "DexPointerTop"
-        private const val SECOND_CLICK_DELAY_MS = 300L
+        private val TOKEN = Any()
+        private const val SECOND_CLICK_DELAY_MS = 40L
+        private const val REVEAL_POLL_MS = 50L
+        private const val REVEAL_TIMEOUT_MS = 500L
     }
 }

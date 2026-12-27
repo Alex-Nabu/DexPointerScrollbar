@@ -30,6 +30,7 @@ class TopEdgeExitController(
     fun reset() {
         handler.removeCallbacks(dwellCheck)
         dwell.reset()
+        taskbarExit.reset()
     }
 
     fun onCursor(
@@ -59,6 +60,6 @@ class TopEdgeExitController(
         if (!fired) return
         Log.i(TaskbarExit.TAG, "top-edge dwell fired on display $displayId at y=${cursor.y}")
         onTriggered()
-        taskbarExit.exitFullscreen(displayId, bounds.height)
+        taskbarExit.exitFullscreen(displayId, bounds.width, bounds.height)
     }
 }

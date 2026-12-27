@@ -34,7 +34,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private lateinit var displays: DisplayTracker
     private lateinit var displayActions: DisplayActions
     private lateinit var quickActions: QuickActions
-    private lateinit var edgeReveal: EdgeRevealController
     private lateinit var topEdgeExit: TopEdgeExitController
     private lateinit var mouseHover: MouseHoverInjector
     private val textBridge = PhoneTextBridge()
@@ -81,7 +80,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         displayActions = DisplayActions(this, gestures, handler)
         mouseHover = MouseHoverInjector(this)
         quickActions = QuickActions(this, gestures, displayActions, mouseHover)
-        edgeReveal = EdgeRevealController(handler, mouseHover, gestures)
         topEdgeExit = TopEdgeExitController(
             handler = handler,
             taskbarExit = TaskbarExit(this, gestures, handler),
@@ -114,7 +112,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        if (::edgeReveal.isInitialized) edgeReveal.reset()
         if (::topEdgeExit.isInitialized) topEdgeExit.reset()
         if (::displays.isInitialized) displays.stop()
         if (::store.isInitialized) store.unregister(this)
@@ -318,7 +315,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             bounds = bounds,
         )
         overlays.moveCursor(cursor)
-        edgeReveal.onCursor(cursor, bounds, targetDisplayId, dragging)
         topEdgeExit.onCursor(cursor, bounds, targetDisplayId, dragging)
     }
 
@@ -412,7 +408,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         targetDisplayName = chosen.name.ifBlank { "Display ${chosen.id}" }
         gestures.reset("rebind")
         dragging = false
-        edgeReveal.reset()
         if (::topEdgeExit.isInitialized) topEdgeExit.reset()
         overlays.attach(display, settings, cursor, bounds)
         refreshNotification()

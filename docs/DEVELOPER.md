@@ -145,13 +145,9 @@ Round 16 removes the window-bar feature. There is no Show window bar button, no 
 
 On the Galaxy S23+ DeX display, `dumpsys accessibility` shows the DeX taskbar to `getWindowsOnAllDisplays()`: a `TYPE_SYSTEM` window from `com.sec.android.app.launcher`, bounds `(0, 1024 - 1920, 1080)`, 56 px tall at the bottom of the 1920×1080 display. The active app window is `TYPE_APPLICATION`, focused and active, with a title such as YouTube and a root package name. Clicking that app's taskbar icon twice, minimize then restore, leaves fullscreen.
 
-When the cursor stays at `y <= 2` on the DeX display for about 300 ms, DeX Pointer double-clicks that taskbar icon. The trigger re-arms only after the cursor moves below `y > 60`, and a 2 second cooldown keeps it from repeating. It finds the focused or active application window, then the bottom taskbar window, then the taskbar node whose text or content description matches the window title, launcher label, or package name. If no name matches, it uses a selected node or an active state description. The first click prefers `ACTION_CLICK`. About 300 ms later it looks up the taskbar node again for the second click, and taps the saved screen coordinates on that display if the node click is unavailable. The visible cursor stays at the top. The phone gives a short haptic pulse when the trigger fires. Each attempt logs under `DexPointerTop`: the active title and package, whether the taskbar window was found, the taskbar node descriptions, which node was clicked, and both click outcomes. Read it with `adb logcat -s DexPointerTop`.
+When the cursor stays at `y <= 2` on the DeX display for about 300 ms, DeX Pointer double-clicks that taskbar icon. The trigger re-arms only after the cursor moves below `y > 60`, and a 2 second cooldown keeps it from repeating. It records the focused or active application window first, then looks for the bottom taskbar window. In immersive fullscreen the taskbar window is hidden, so `getWindowsOnAllDisplays()` does not return it. In that case the app swipes up from the bottom center, from `(width/2, height-1)` to `(width/2, height-150)` over about 180 ms, and polls for the taskbar every 50 ms for up to 500 ms. As soon as the taskbar is present, it finds the node whose text or content description matches the window title, launcher label, or package name. If no name matches, it uses a selected node or an active state description. The first click prefers `ACTION_CLICK`. About 40 ms later it clicks again, looking up a fresh node and tapping the saved screen coordinates if that node click is unavailable. The short gap keeps the icon from disappearing after the minimize click. The visible cursor stays at the top. The phone gives a short haptic pulse when the trigger fires. Each attempt logs under `DexPointerTop`: the active title and package, whether the taskbar had to be revealed, how long the taskbar took to appear, the taskbar node descriptions, which node was clicked, and both click timestamps and outcomes. Read it with `adb logcat -s DexPointerTop`.
 
-When the cursor parks on the bottom edge of a DeX display, DeX Pointer still tries to reveal a hidden taskbar:
-
-1. The cursor overlay is a full-display window with `FLAG_NOT_TOUCHABLE`, so it does not own the edge strip.
-2. It tries to inject a mouse hover at the bottom edge. That call is not part of the public SDK and needs the signature permission `INJECT_EVENTS`, so it fails on a normal install.
-3. If hover injection is unavailable, it sends a short swipe inward from the bottom edge on the same display, using `GestureDescription.setDisplayId`.
+Moving the cursor to the bottom edge does not inject a swipe or drag. The Recents button can still swipe up from the bottom when that display's Recents control is missing.
 
 ### Keyboard on DeX
 
@@ -207,8 +203,8 @@ DeX Pointer is released under the MIT License. If you use, modify, or redistribu
 
 ## Project layout
 
-- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, top-edge dwell, taskbar icon matching, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
-- `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, taskbar fullscreen exit, and edge reveal.
+- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, top-edge dwell, taskbar icon matching, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
+- `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, and taskbar fullscreen exit.
 - `app/src/test` — unit tests for the non-UI logic.
 
 ☕ Tip the dev (BTC): `1FcVzYjQbWcaxhhY8g8txG4EoUpxm8wYuu`
