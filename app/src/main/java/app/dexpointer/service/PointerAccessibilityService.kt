@@ -6,7 +6,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -48,7 +47,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private var targetDisplayName = "Phone"
     private var dragging = false
     private var pressHold = false
-    private var dragReleasedAtMs = 0L
     private var scrollMapper = ScrollHapticMapper(28f, 0.7f, true)
     private val hideRunnable = Runnable {
         runSafely("hide") {
@@ -69,7 +67,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     companion object {
         private const val HOVER_DEBOUNCE_MS = 90L
         private const val WATCHDOG_MS = 2_000L
-        private const val DRAG_EDGE_GRACE_MS = 300L
     }
 
     override fun onServiceConnected() {
@@ -333,11 +330,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         bottomEdgeReveal.onCursor(cursor, bounds, targetDisplayId, blocked)
     }
 
-    private fun edgeTriggersBlocked(): Boolean {
-        if (dragging || pressHold || gestures.isDragging()) return true
-        if (dragReleasedAtMs == 0L) return false
-        return SystemClock.uptimeMillis() - dragReleasedAtMs < DRAG_EDGE_GRACE_MS
-    }
+    private fun edgeTriggersBlocked(): Boolean = dragging || pressHold
 
     private fun cancelEdgeTriggers() {
         if (::topEdgeExit.isInitialized) topEdgeExit.cancel()
@@ -374,7 +367,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         if (!dragging) return
         dragging = false
         pressHold = false
-        dragReleasedAtMs = SystemClock.uptimeMillis()
         overlays.setPressed(false)
         gestures.endDrag(cursor.x, cursor.y)
         cancelEdgeTriggers()
