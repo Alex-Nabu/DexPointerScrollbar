@@ -69,6 +69,28 @@ class TouchpadGestureRecognizerTest {
     }
 
     @Test
+    fun verticalReversalKeepsDraggingAndDoesNotEndNearTheStart() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        pad.onHoldTick(320)
+        val start = pad.onMove(sample(x = 100f, y = 140f, time = 360))
+        assertEquals(PadActionType.DRAG_START, start.first().type)
+        val up = pad.onMove(sample(x = 100f, y = 90f, time = 400))
+        assertEquals(listOf(PadActionType.DRAG_MOVE), up.map { it.type })
+        assertTrue(up.single().dy < 0f)
+        val turn = pad.onMove(sample(x = 100f, y = 90f, time = 416))
+        assertEquals(listOf(PadActionType.DRAG_MOVE), turn.map { it.type })
+        assertEquals(0f, turn.single().dy, 0f)
+        val down = pad.onMove(sample(x = 100f, y = 130f, time = 450))
+        assertEquals(listOf(PadActionType.DRAG_MOVE), down.map { it.type })
+        assertTrue(down.single().dy > 0f)
+        val backNearStart = pad.onMove(sample(x = 100f, y = 104f, time = 490))
+        assertEquals(listOf(PadActionType.DRAG_MOVE), backNearStart.map { it.type })
+        val end = pad.onUp(sample(x = 100f, y = 104f, time = 520))
+        assertEquals(listOf(PadActionType.DRAG_END), end.map { it.type })
+    }
+
+    @Test
     fun holdThenDragStartsClickAndDrag() {
         val pad = recognizer()
         pad.onDown(sample(time = 0))

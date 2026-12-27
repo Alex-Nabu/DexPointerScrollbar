@@ -12,16 +12,15 @@ import android.view.accessibility.AccessibilityWindowInfo
 import app.dexpointer.logic.TaskbarIcon
 import app.dexpointer.logic.TaskbarIconMatcher
 import app.dexpointer.logic.TaskbarSettle
+import app.dexpointer.logic.TopEdgeExitPolicy
 
 /**
  * Leaves DeX fullscreen by clicking the active app's taskbar icon.
  *
  * When the taskbar is already visible, the top-edge dwell does nothing.
  * When immersive fullscreen has hidden the taskbar, a short bottom-right
- * swipe reveals it. The first click waits until the taskbar has finished
- * sliding on-screen, then a short extra delay. That click minimizes the
- * fullscreen app. After 1.5 seconds the same icon is clicked again so the
- * app comes back out of fullscreen.
+ * swipe reveals it. The click waits until the taskbar has finished sliding
+ * on-screen, then a short extra delay, and clicks the icon once.
  * The visible cursor stays where the user left it.
  */
 class TaskbarExit(
@@ -51,12 +50,13 @@ class TaskbarExit(
         val labels = TaskbarIconMatcher.labels(title, packageName, appLabel)
         Log.i(TAG, "active title=$title package=$packageName label=$appLabel display=$displayId")
 
-        if (findTaskbar(windows, displayHeight.toInt()) != null) {
+        val taskbarAlreadyVisible = findTaskbar(windows, displayHeight.toInt()) != null
+        if (TopEdgeExitPolicy.clickCount(taskbarAlreadyVisible) == 0) {
             Log.i(TAG, "taskbar already visible; top-edge dwell ignored")
             return
         }
 
-        Log.i(TAG, "taskbar hidden on display $displayId; revealing with bottom swipe; 2 clicks")
+        Log.i(TAG, "taskbar hidden on display $displayId; revealing with bottom swipe; 1 click")
         val revealStartedAt = SystemClock.uptimeMillis()
         gestures.revealHiddenTaskbarSwipe(displayId, displayWidth, displayHeight)
         pollForTaskbar(
@@ -169,65 +169,7 @@ class TaskbarExit(
         val firstAt = SystemClock.uptimeMillis()
         val first = click(target, displayId, saved)
         Log.i(TAG, "first click at ${firstAt} outcome=$first")
-        Log.i(TAG, "click 1 (fullscreen); waiting ${SECOND_CLICK_DELAY_MS}ms for click 2")
-        handler.postAtTime(
-            {
-                if (token != attempt) return@postAtTime
-                clickRestoredIcon(displayId, displayHeight, labels, saved, firstAt, token)
-            },
-            TOKEN,
-            SystemClock.uptimeMillis() + SECOND_CLICK_DELAY_MS,
-        )
-    }
-
-    private fun clickRestoredIcon(
-        displayId: Int,
-        displayHeight: Int,
-        labels: List<String>,
-        saved: Rect,
-        firstAt: Long,
-        token: Int,
-    ) {
-        if (token != attempt) return
-        val secondAt = SystemClock.uptimeMillis()
-        val taskbar = findTaskbar(windowsOn(displayId), displayHeight)
-        val root = taskbar?.root
-        var nodeRefound = false
-        var outcome = false
-        if (taskbar != null && root != null) {
-            Log.i(TAG, "click 2 taskbar bounds=${boundsOf(taskbar)} package=${root.packageName}")
-            val nodes = ArrayList<AccessibilityNodeInfo>()
-            collect(root, nodes, depth = 0)
-            val chosen = TaskbarIconMatcher.choose(nodes.map(::iconOf), labels)
-            if (chosen != null) {
-                nodeRefound = true
-                val node = nodes[chosen]
-                val bounds = Rect()
-                node.getBoundsInScreen(bounds)
-                Log.i(
-                    TAG,
-                    "click 2 node re-found text=${node.text} desc=${node.contentDescription} bounds=$bounds",
-                )
-                outcome = click(node, displayId, bounds)
-            } else {
-                Log.i(TAG, "click 2 node not re-found in DexTaskbarWindow labels=$labels")
-            }
-        } else {
-            Log.i(TAG, "click 2 DexTaskbarWindow not found on display $displayId")
-        }
-        if (!outcome) {
-            if (saved.isEmpty) {
-                Log.i(TAG, "click 2 has no saved bounds to tap")
-            } else {
-                Log.i(TAG, "click 2 falling back to saved coordinates $saved")
-                gestures.tap(saved.exactCenterX(), saved.exactCenterY(), displayId)
-                outcome = true
-            }
-        }
-        Log.i(
-            TAG,
-            "click 2 at $secondAt nodeRefound=$nodeRefound outcome=$outcome delay=${secondAt - firstAt}ms",
-        )
+        Log.i(TAG, "1 click (fullscreen)")
     }
 
     private fun click(node: AccessibilityNodeInfo, displayId: Int, bounds: Rect): Boolean {
@@ -311,7 +253,6 @@ class TaskbarExit(
 
     companion object {
         const val TAG = "DexPointerTop"
-        const val SECOND_CLICK_DELAY_MS = 1_500L
         private val TOKEN = Any()
     }
 }

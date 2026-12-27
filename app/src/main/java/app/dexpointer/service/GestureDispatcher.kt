@@ -14,6 +14,7 @@ import app.dexpointer.logic.ContinuedDrag
 import app.dexpointer.logic.CursorHint
 import app.dexpointer.logic.CursorHints
 import app.dexpointer.logic.DragMoveCoalescer
+import app.dexpointer.logic.DragStroke
 import app.dexpointer.logic.GestureGate
 import app.dexpointer.logic.WindowFrame
 import kotlin.math.hypot
@@ -123,28 +124,31 @@ class GestureDispatcher(private val service: AccessibilityService) {
         dragMoves.reset()
         endAfterSegment = false
         dragSegmentToken = 0
-        dragX = x
-        dragY = y
+        val start = DragStroke.point(x, y)
+        dragX = start.first
+        dragY = start.second
         dragDisplayId = displayId
         lastDragTime = SystemClock.uptimeMillis()
-        pressDrag(x, y)
+        pressDrag(start.first, start.second)
     }
 
     fun dragTo(x: Float, y: Float) {
         if (!drag.active || endAfterSegment) return
-        if (!dragMoves.offer(x, y)) return
-        dispatchLatestDrag(x, y)
+        val point = DragStroke.point(x, y)
+        if (!dragMoves.offer(point.first, point.second)) return
+        dispatchLatestDrag(point.first, point.second)
     }
 
     fun endDrag(x: Float, y: Float) {
         handler.removeCallbacks(dragKeepAlive)
-        endX = x
-        endY = y
+        val point = DragStroke.point(x, y)
+        endX = point.first
+        endY = point.second
         if (dragMoves.inFlight && dragStroke != null) {
             endAfterSegment = true
             return
         }
-        liftDrag(x, y)
+        liftDrag(endX, endY)
     }
 
     fun holdDrag() {
@@ -185,12 +189,17 @@ class GestureDispatcher(private val service: AccessibilityService) {
             return
         }
         if (!drag.active) return
+        val point = DragStroke.nextPoint(dragX, dragY, next?.first, next?.second)
         if (drag.needsRestart || dragStroke == null) {
-            val point = next ?: (dragX to dragY)
             pressDrag(point.first, point.second)
             return
         }
-        if (next != null) continueDrag(next.first, next.second, willContinue = true)
+        // A reverse passes through near-zero velocity, so this 16 ms segment
+        // often finishes with no new point. Continue a same-pixel hold now.
+        // Leaving the gap until the 400 ms keepalive lets the reverse
+        // continuation arrive after the stroke end; a rounded start/end
+        // mismatch then cancels the held pointer.
+        continueDrag(point.first, point.second, willContinue = true)
     }
 
     private fun liftDrag(x: Float, y: Float) {
@@ -201,13 +210,14 @@ class GestureDispatcher(private val service: AccessibilityService) {
         clearDrag()
         if (!wasActive || stroke == null) return
         try {
+            val point = DragStroke.point(x, y)
             val path = Path().apply {
                 moveTo(dragX, dragY)
-                lineTo(x, y)
+                lineTo(point.first, point.second)
             }
             val end = stroke.continueStroke(path, 0, DRAG_SEGMENT_MS, false)
-            dragX = x
-            dragY = y
+            dragX = point.first
+            dragY = point.second
             dispatchStroke(end, dragDisplayId, TAP_TIMEOUT_MS)
         } catch (error: RuntimeException) {
             Log.w(TAG, "Drag end failed", error)
@@ -499,15 +509,16 @@ class GestureDispatcher(private val service: AccessibilityService) {
     }
 
     private fun pressDrag(x: Float, y: Float) {
-        dragX = x
-        dragY = y
+        val point = DragStroke.point(x, y)
+        dragX = point.first
+        dragY = point.second
         lastDragTime = SystemClock.uptimeMillis()
-        val path = Path().apply { moveTo(x, y) }
+        val path = Path().apply { moveTo(dragX, dragY) }
         val stroke = GestureDescription.StrokeDescription(path, 0, DRAG_PRESS_MS, true)
         dragStroke = stroke
         dragToken = dispatchStroke(stroke, dragDisplayId, DRAG_TIMEOUT_MS)
         dragSegmentToken = dragToken
-        dragMoves.start(x, y)
+        dragMoves.start(dragX, dragY)
         if (lastAccepted) armSegmentWatchdog()
         if (!lastAccepted) {
             drag.continuationFailed()
@@ -525,25 +536,28 @@ class GestureDispatcher(private val service: AccessibilityService) {
     }
 
     private fun continueDrag(x: Float, y: Float, willContinue: Boolean) {
+        val point = DragStroke.nextPoint(dragX, dragY, x, y)
         val stroke = dragStroke ?: run {
-            pressDrag(x, y)
+            pressDrag(point.first, point.second)
             return
         }
         drag.beginContinuation()
         try {
             val path = Path().apply {
                 moveTo(dragX, dragY)
-                if (x != dragX || y != dragY) lineTo(x, y)
+                if (point.first != dragX || point.second != dragY) {
+                    lineTo(point.first, point.second)
+                }
             }
             val now = SystemClock.uptimeMillis()
             lastDragTime = now
-            dragX = x
-            dragY = y
+            dragX = point.first
+            dragY = point.second
             val next = stroke.continueStroke(path, 0, DRAG_SEGMENT_MS, willContinue)
             dragStroke = next
             dragToken = dispatchStroke(next, dragDisplayId, DRAG_TIMEOUT_MS)
             dragSegmentToken = dragToken
-            dragMoves.dispatched(x, y)
+            dragMoves.dispatched(dragX, dragY)
             if (lastAccepted) armSegmentWatchdog()
             if (!lastAccepted) {
                 drag.continuationFailed()

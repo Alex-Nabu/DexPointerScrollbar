@@ -23,6 +23,18 @@ class DragMoveCoalescerTest {
     }
 
     @Test
+    fun verticalReversalKeepsOnlyTheLatestReversedPoint() {
+        val coalescer = DragMoveCoalescer()
+        coalescer.start(40f, 200f)
+        assertFalse(coalescer.offer(40f, 160f))
+        assertFalse(coalescer.offer(40f, 120f))
+        assertFalse(coalescer.offer(40f, 150f))
+        assertFalse(coalescer.offer(40f, 190f))
+        assertEquals(40f to 190f, coalescer.complete())
+        assertTrue(coalescer.offer(40f, 230f))
+    }
+
+    @Test
     fun idleOfferDispatchesImmediatelyAndDoesNotReplayOldPoints() {
         val coalescer = DragMoveCoalescer()
         coalescer.start(10f, 10f)
