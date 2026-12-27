@@ -1,10 +1,12 @@
 package app.dexpointer.logic
 
 /**
- * Fires once when the cursor stays on the very top edge of a DeX display.
+ * Fires once when the cursor stays still on the very top edge of a DeX display.
  *
- * After a fire, the trigger stays disarmed until the cursor moves down past
- * [rearmPx]. A cooldown keeps a held top-edge position from repeating.
+ * The timer starts when the cursor parks at the top edge. Any later movement,
+ * including a slide along that edge, restarts the wait. After a fire, the
+ * trigger stays disarmed until the cursor moves down past [rearmPx]. A cooldown
+ * keeps a held top-edge position from repeating.
  */
 class TopEdgeDwell(
     private val topPx: Float = TOP_PX,
@@ -15,6 +17,8 @@ class TopEdgeDwell(
     private var armed = true
     private var dwelling = false
     private var enteredAtMs = 0L
+    private var parkedX = 0f
+    private var parkedY = 0f
     private var lastFiredAtMs = NEVER
 
     fun reset() {
@@ -23,9 +27,19 @@ class TopEdgeDwell(
         enteredAtMs = 0L
     }
 
+    fun interrupt(nowMs: Long) {
+        if (!dwelling) return
+        enteredAtMs = nowMs
+    }
+
     fun awaitingDwell(): Boolean = dwelling && armed
 
-    fun onCursor(y: Float, nowMs: Long, enabled: Boolean): Boolean {
+    fun remainingMs(nowMs: Long): Long {
+        if (!awaitingDwell()) return 0L
+        return (dwellMs - (nowMs - enteredAtMs)).coerceAtLeast(0L)
+    }
+
+    fun onCursor(x: Float, y: Float, nowMs: Long, enabled: Boolean): Boolean {
         if (!enabled) {
             dwelling = false
             return false
@@ -43,6 +57,14 @@ class TopEdgeDwell(
         if (!dwelling) {
             dwelling = true
             enteredAtMs = nowMs
+            parkedX = x
+            parkedY = y
+            return false
+        }
+        if (x != parkedX || y != parkedY) {
+            enteredAtMs = nowMs
+            parkedX = x
+            parkedY = y
             return false
         }
         if (nowMs - enteredAtMs < dwellMs) return false
@@ -56,7 +78,7 @@ class TopEdgeDwell(
     companion object {
         const val TOP_PX = 2f
         const val REARM_PX = 60f
-        const val DWELL_MS = 300L
+        const val DWELL_MS = 1_000L
         const val COOLDOWN_MS = 2_000L
         private const val NEVER = Long.MIN_VALUE / 4
     }

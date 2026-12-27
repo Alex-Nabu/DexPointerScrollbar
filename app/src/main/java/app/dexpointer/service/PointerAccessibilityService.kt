@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -46,6 +47,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private var targetDisplayId = Display.DEFAULT_DISPLAY
     private var targetDisplayName = "Phone"
     private var dragging = false
+    private var pressHold = false
+    private var dragReleasedAtMs = 0L
     private var scrollMapper = ScrollHapticMapper(28f, 0.7f, true)
     private val hideRunnable = Runnable {
         runSafely("hide") {
@@ -66,6 +69,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     companion object {
         private const val HOVER_DEBOUNCE_MS = 90L
         private const val WATCHDOG_MS = 2_000L
+        private const val DRAG_EDGE_GRACE_MS = 300L
     }
 
     override fun onServiceConnected() {
@@ -259,13 +263,19 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
                 moveBy(action.dx, action.dy)
                 scheduleHoverCheck()
             }
-            PadActionType.LEFT_CLICK -> click()
+            PadActionType.LEFT_CLICK -> {
+                pressHold = false
+                click()
+            }
             PadActionType.DOUBLE_CLICK -> {
+                topEdgeExit.interrupt()
                 gestures.tap(cursor.x, cursor.y, targetDisplayId)
                 if (settings.hapticsEnabled) haptics.playClick(intensity = settings.hapticIntensity)
             }
             PadActionType.RIGHT_CLICK -> rightClick()
             PadActionType.DRAG_READY -> {
+                pressHold = true
+                cancelEdgeTriggers()
                 if (settings.hapticsEnabled) haptics.playDragReady()
             }
             PadActionType.DRAG_START -> startDrag()
@@ -318,22 +328,39 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             bounds = bounds,
         )
         overlays.moveCursor(cursor)
-        topEdgeExit.onCursor(cursor, bounds, targetDisplayId, dragging)
-        bottomEdgeReveal.onCursor(cursor, bounds, targetDisplayId, dragging)
+        val blocked = edgeTriggersBlocked()
+        topEdgeExit.onCursor(cursor, bounds, targetDisplayId, blocked)
+        bottomEdgeReveal.onCursor(cursor, bounds, targetDisplayId, blocked)
+    }
+
+    private fun edgeTriggersBlocked(): Boolean {
+        if (dragging || pressHold || gestures.isDragging()) return true
+        if (dragReleasedAtMs == 0L) return false
+        return SystemClock.uptimeMillis() - dragReleasedAtMs < DRAG_EDGE_GRACE_MS
+    }
+
+    private fun cancelEdgeTriggers() {
+        if (::topEdgeExit.isInitialized) topEdgeExit.cancel()
+        if (::bottomEdgeReveal.isInitialized) bottomEdgeReveal.reset()
     }
 
     private fun click() {
+        topEdgeExit.interrupt()
         gestures.tap(cursor.x, cursor.y, targetDisplayId)
         if (settings.hapticsEnabled) haptics.playClick(intensity = settings.hapticIntensity)
     }
 
     private fun rightClick() {
+        pressHold = false
+        topEdgeExit.interrupt()
         gestures.rightClick(cursor.x, cursor.y, targetDisplayId)
         if (settings.hapticsEnabled) haptics.playRightClick()
     }
 
     private fun startDrag() {
         dragging = true
+        pressHold = true
+        cancelEdgeTriggers()
         overlays.setPressed(true)
         gestures.startDrag(cursor.x, cursor.y, targetDisplayId)
     }
@@ -346,12 +373,16 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private fun endDrag() {
         if (!dragging) return
         dragging = false
+        pressHold = false
+        dragReleasedAtMs = SystemClock.uptimeMillis()
         overlays.setPressed(false)
         gestures.endDrag(cursor.x, cursor.y)
+        cancelEdgeTriggers()
     }
 
     private fun scrollBy(dx: Float, dy: Float, fromSidebar: Boolean, hapticDelta: Float = dy) {
         noteActivity()
+        topEdgeExit.interrupt()
         refreshBoundsIfNeeded()
         gestures.scroll(cursor.x, cursor.y, dx, dy, targetDisplayId, bounds.width, bounds.height)
         if (fromSidebar && settings.hapticsEnabled) {
@@ -538,4 +569,5 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
             }
         }
     }
+
 }

@@ -9,8 +9,8 @@ import app.dexpointer.logic.DisplayBounds
 import app.dexpointer.logic.TopEdgeDwell
 
 /**
- * On a DeX display, a short dwell at the top edge exits fullscreen by
- * clicking the active app's taskbar icon.
+ * On a DeX display, a still one-second park at the top edge exits fullscreen
+ * by clicking the active app's taskbar icon.
  */
 class TopEdgeExitController(
     private val handler: Handler,
@@ -21,13 +21,27 @@ class TopEdgeExitController(
     private var pendingCursor = CursorPoint(0f, 0f)
     private var pendingBounds = DisplayBounds(1f, 1f)
     private var pendingDisplayId = Display.DEFAULT_DISPLAY
-    private var pendingDragging = false
+    private var pendingBlocked = false
 
     private val dwellCheck = Runnable {
-        onCursor(pendingCursor, pendingBounds, pendingDisplayId, pendingDragging)
+        onCursor(pendingCursor, pendingBounds, pendingDisplayId, pendingBlocked)
     }
 
     fun reset() {
+        handler.removeCallbacks(dwellCheck)
+        dwell.reset()
+        taskbarExit.reset()
+    }
+
+    fun interrupt() {
+        dwell.interrupt(SystemClock.uptimeMillis())
+        handler.removeCallbacks(dwellCheck)
+        if (dwell.awaitingDwell()) {
+            handler.postDelayed(dwellCheck, dwell.remainingMs(SystemClock.uptimeMillis()).coerceAtLeast(1L))
+        }
+    }
+
+    fun cancel() {
         handler.removeCallbacks(dwellCheck)
         dwell.reset()
         taskbarExit.reset()
@@ -37,23 +51,25 @@ class TopEdgeExitController(
         cursor: CursorPoint,
         bounds: DisplayBounds,
         displayId: Int,
-        dragging: Boolean,
+        blocked: Boolean,
     ) {
         pendingCursor = cursor
         pendingBounds = bounds
         pendingDisplayId = displayId
-        pendingDragging = dragging
+        pendingBlocked = blocked
         val external = displayId != Display.DEFAULT_DISPLAY
+        val now = SystemClock.uptimeMillis()
         val fired = dwell.onCursor(
+            x = cursor.x,
             y = cursor.y,
-            nowMs = SystemClock.uptimeMillis(),
-            enabled = external && !dragging,
+            nowMs = now,
+            enabled = external && !blocked,
         )
-        if (!external || dragging || cursor.y > TopEdgeDwell.TOP_PX) {
+        if (!external || blocked || cursor.y > TopEdgeDwell.TOP_PX) {
             handler.removeCallbacks(dwellCheck)
         } else if (dwell.awaitingDwell()) {
             handler.removeCallbacks(dwellCheck)
-            handler.postDelayed(dwellCheck, TopEdgeDwell.DWELL_MS)
+            handler.postDelayed(dwellCheck, dwell.remainingMs(now).coerceAtLeast(1L))
         } else {
             handler.removeCallbacks(dwellCheck)
         }

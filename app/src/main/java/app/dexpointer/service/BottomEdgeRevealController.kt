@@ -15,9 +15,9 @@ import app.dexpointer.logic.TaskbarIconMatcher
 /**
  * Reveals a hidden DeX taskbar when the cursor reaches the bottom edge.
  *
- * The swipe stays inside the 56 px bottom gesture strip and off center, so it
- * does not hit the middle of a fullscreen video. If the taskbar is already
- * visible, the cursor move does nothing.
+ * The swipe stays in the far bottom-right corner, away from Firefox's
+ * bottom-left tabs gesture and from the center of a fullscreen video. If the
+ * taskbar is already visible, the cursor move does nothing.
  */
 class BottomEdgeRevealController(
     private val service: AccessibilityService,
@@ -33,14 +33,14 @@ class BottomEdgeRevealController(
         cursor: CursorPoint,
         bounds: DisplayBounds,
         displayId: Int,
-        dragging: Boolean,
+        blocked: Boolean,
     ) {
         val external = displayId != Display.DEFAULT_DISPLAY
         val fired = trigger.onCursor(
             y = cursor.y,
             height = bounds.height,
             nowMs = SystemClock.uptimeMillis(),
-            enabled = external && !dragging,
+            enabled = external && !blocked,
         )
         if (!fired) return
         if (taskbarVisible(displayId, bounds.height.toInt())) {
