@@ -46,6 +46,8 @@ data class PadSample(
  * - hold until [dragHoldMs]: drag mode, then a move click-and-drags
  * - keep holding still until [rightClickHoldMs]: right click
  * - hold then drag, or tap then drag: click-and-drag
+ * - over the on-screen keyboard, drag arming stays off so a press still
+ *   moves the cursor and a release is one click
  *
  * Two fingers:
  * - tap: right click
@@ -93,6 +95,11 @@ class TouchpadGestureRecognizer(
     private var lastTapUpTime = Long.MIN_VALUE / 4
     private var tapDragArmed = false
     private var dragReadySent = false
+    private var dragArmEnabled = true
+
+    fun setDragArmEnabled(enabled: Boolean) {
+        dragArmEnabled = enabled
+    }
 
     fun onDown(sample: PadSample): List<PadAction> {
         mode = Mode.ONE_PENDING
@@ -144,7 +151,7 @@ class TouchpadGestureRecognizer(
             Mode.ONE_PENDING -> {
                 if (fromDown <= touchSlopPx) {
                     armIfReady(held)
-                } else if (tapDragArmed || held >= dragHoldMs) {
+                } else if (dragArmEnabled && (tapDragArmed || held >= dragHoldMs)) {
                     startDrag(dx, dy, announceReady = !dragReadySent && !tapDragArmed)
                 } else {
                     mode = Mode.ONE_MOVING
@@ -154,6 +161,9 @@ class TouchpadGestureRecognizer(
             Mode.DRAG_ARMED -> {
                 if (fromDown <= touchSlopPx) {
                     emptyList()
+                } else if (!dragArmEnabled) {
+                    mode = Mode.ONE_MOVING
+                    listOf(PadAction(PadActionType.MOVE, dx, dy))
                 } else {
                     startDrag(dx, dy, announceReady = false)
                 }
@@ -225,6 +235,7 @@ class TouchpadGestureRecognizer(
     fun rightClickDelayMs(): Long = rightClickHoldMs
 
     private fun armIfReady(held: Long): List<PadAction> {
+        if (!dragArmEnabled) return emptyList()
         if (mode != Mode.ONE_PENDING || tapDragArmed || dragReadySent || held < dragHoldMs) {
             return emptyList()
         }

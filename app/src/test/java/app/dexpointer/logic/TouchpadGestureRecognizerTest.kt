@@ -11,6 +11,8 @@ class TouchpadGestureRecognizerTest {
         rightClickHoldMs = 900L,
     )
 
+    private fun imeRecognizer() = recognizer().also { it.setDragArmEnabled(false) }
+
     private fun sample(
         count: Int = 1,
         x: Float = 100f,
@@ -101,16 +103,57 @@ class TouchpadGestureRecognizerTest {
     }
 
     @Test
-    fun slightlyLongKeyHoldMovingAwayDoesNotAlsoClick() {
-        val pad = recognizer()
+    fun imeTouchDownThenImmediateMoveMovesTheCursor() {
+        val pad = imeRecognizer()
         pad.onDown(sample(time = 0))
-        pad.onHoldTick(320)
-        val start = pad.onMove(sample(x = 128f, y = 100f, time = 350))
-        assertEquals(PadActionType.DRAG_START, start.first().type)
-        assertTrue(start.none { it.type == PadActionType.LEFT_CLICK })
-        val end = pad.onUp(sample(x = 140f, y = 100f, time = 390))
-        assertEquals(listOf(PadActionType.DRAG_END), end.map { it.type })
-        assertTrue(end.none { it.type == PadActionType.LEFT_CLICK || it.type == PadActionType.DOUBLE_CLICK })
+        val actions = pad.onMove(sample(x = 140f, y = 110f, time = 40))
+        assertEquals(listOf(PadActionType.MOVE), actions.map { it.type })
+        assertTrue(pad.onUp(sample(x = 140f, y = 110f, time = 70)).isEmpty())
+    }
+
+    @Test
+    fun imeTouchDownThenQuickLiftIsOneClick() {
+        val pad = imeRecognizer()
+        pad.onDown(sample(time = 0))
+        val actions = pad.onUp(sample(time = 80))
+        assertEquals(listOf(PadActionType.LEFT_CLICK), actions.map { it.type })
+        assertTrue(actions.none { it.type == PadActionType.DRAG_START || it.type == PadActionType.DRAG_END })
+    }
+
+    @Test
+    fun imeHoldPastDragArmThenLiftIsOneClick() {
+        val pad = imeRecognizer()
+        pad.onDown(sample(time = 0))
+        assertTrue(pad.onHoldTick(320).isEmpty())
+        val release = pad.onUp(sample(time = 360))
+        assertEquals(listOf(PadActionType.LEFT_CLICK), release.map { it.type })
+        assertTrue(release.none { it.type == PadActionType.DRAG_START || it.type == PadActionType.DRAG_END })
+        assertTrue(release.none { it.type == PadActionType.DOUBLE_CLICK })
+    }
+
+    @Test
+    fun imeHoldPastDragArmThenMoveAwayMovesTheCursorWithoutDragOrClick() {
+        val pad = imeRecognizer()
+        pad.onDown(sample(time = 0))
+        assertTrue(pad.onHoldTick(320).isEmpty())
+        val moved = pad.onMove(sample(x = 140f, y = 100f, time = 350))
+        assertEquals(listOf(PadActionType.MOVE), moved.map { it.type })
+        assertTrue(moved.none { it.type == PadActionType.DRAG_START || it.type == PadActionType.DRAG_MOVE })
+        val release = pad.onUp(sample(x = 140f, y = 100f, time = 390))
+        assertTrue(release.isEmpty())
+        assertTrue(release.none { it.type == PadActionType.LEFT_CLICK || it.type == PadActionType.DOUBLE_CLICK })
+        assertTrue(release.none { it.type == PadActionType.DRAG_END })
+    }
+
+    @Test
+    fun imeMoveAfterAKeyClickStillMovesTheCursor() {
+        val pad = imeRecognizer()
+        pad.onDown(sample(time = 0))
+        pad.onUp(sample(time = 60))
+        pad.onDown(sample(time = 140))
+        val moved = pad.onMove(sample(x = 140f, y = 100f, time = 170))
+        assertEquals(listOf(PadActionType.MOVE), moved.map { it.type })
+        assertTrue(pad.onUp(sample(x = 140f, y = 100f, time = 200)).isEmpty())
     }
 
     @Test

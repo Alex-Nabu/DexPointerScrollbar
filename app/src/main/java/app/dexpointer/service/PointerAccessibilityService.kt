@@ -48,13 +48,10 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private var targetDisplayName = "Phone"
     private var dragging = false
     private var pressHold = false
-    private var keyboardTapPending = false
-    private var keyboardTapX = 0f
-    private var keyboardTapY = 0f
     private var scrollMapper = ScrollHapticMapper(28f, 0.7f, true)
     private val hideRunnable = Runnable {
         runSafely("hide") {
-            if (dragging || keyboardTapPending) {
+            if (dragging) {
                 scheduleAutoHide()
                 return@runSafely
             }
@@ -112,7 +109,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     override fun onInterrupt() {
         runSafely("interrupt") {
             if (dragging) endDrag()
-            keyboardTapPending = false
             pressHold = false
             gestures.reset("interrupt")
             dragging = false
@@ -227,13 +223,10 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     fun cancelActiveDrag() {
         runSafely("cancel drag") {
             if (dragging) endDrag()
-            else if (keyboardTapPending) {
-                keyboardTapPending = false
-                pressHold = false
-                overlays.setPressed(false)
-            }
         }
     }
+
+    fun dragArmEnabled(): Boolean = KeyboardTarget.dragArmEnabled(isPointInImeWindow())
 
     private fun togglePhoneKeyboard() {
         settings = store.update { it.copy(phoneKeyboard = !it.phoneKeyboard) }
@@ -365,36 +358,16 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         pressHold = true
         cancelEdgeTriggers()
         overlays.setPressed(true)
-        if (KeyboardTarget.suppressDrag(keyboardUnderCursor())) {
-            // Keep the pointer on the key. A drag stroke would send MOVE events
-            // that the keyboard can turn into a second key press.
-            keyboardTapPending = true
-            keyboardTapX = cursor.x
-            keyboardTapY = cursor.y
-            dragging = false
-            return
-        }
-        keyboardTapPending = false
         dragging = true
         gestures.startDrag(cursor.x, cursor.y, targetDisplayId)
     }
 
     private fun dragBy(dx: Float, dy: Float) {
-        if (keyboardTapPending) return
         moveBy(dx, dy)
         if (dragging) gestures.dragTo(cursor.x, cursor.y)
     }
 
     private fun endDrag() {
-        if (keyboardTapPending) {
-            keyboardTapPending = false
-            pressHold = false
-            overlays.setPressed(false)
-            gestures.tap(keyboardTapX, keyboardTapY, targetDisplayId)
-            if (settings.hapticsEnabled) haptics.playClick(intensity = settings.hapticIntensity)
-            cancelEdgeTriggers()
-            return
-        }
         if (!dragging) return
         dragging = false
         pressHold = false
@@ -403,7 +376,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         cancelEdgeTriggers()
     }
 
-    private fun keyboardUnderCursor(): Boolean {
+    private fun isPointInImeWindow(): Boolean {
         return try {
             val windows = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 windowsOnAllDisplays.get(targetDisplayId).orEmpty()
@@ -411,22 +384,67 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
                 windows.orEmpty()
             }
             windows.any { window ->
+                if (window.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                    return@any false
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && window.displayId != targetDisplayId) {
+                    return@any false
+                }
                 val bounds = android.graphics.Rect()
                 window.getBoundsInScreen(bounds)
-                KeyboardTarget.contains(
+                if (bounds.isEmpty) return@any false
+                val coversDisplay = bounds.width() >= this.bounds.width - 2f &&
+                    bounds.height() >= this.bounds.height - 2f
+                val content = if (coversDisplay) imeContentBounds(window.root) else null
+                KeyboardTarget.isPointInImeWindow(
                     windowType = window.type,
-                    packageName = window.root?.packageName?.toString(),
                     left = bounds.left,
                     top = bounds.top,
                     right = bounds.right,
                     bottom = bounds.bottom,
                     x = cursor.x,
                     y = cursor.y,
+                    displayWidth = this.bounds.width,
+                    displayHeight = this.bounds.height,
+                    contentLeft = content?.left,
+                    contentTop = content?.top,
+                    contentRight = content?.right,
+                    contentBottom = content?.bottom,
                 )
             }
         } catch (_: RuntimeException) {
             false
         }
+    }
+
+    private fun imeContentBounds(root: android.view.accessibility.AccessibilityNodeInfo?): android.graphics.Rect? {
+        if (root == null) return null
+        val union = android.graphics.Rect()
+        var found = false
+        fun walk(node: android.view.accessibility.AccessibilityNodeInfo, depth: Int) {
+            if (depth > 12) return
+            val nodeBounds = android.graphics.Rect()
+            node.getBoundsInScreen(nodeBounds)
+            val coversDisplay = nodeBounds.width() >= bounds.width - 2f &&
+                nodeBounds.height() >= bounds.height - 2f
+            if (!nodeBounds.isEmpty && node.isVisibleToUser && !coversDisplay) {
+                if (!found) {
+                    union.set(nodeBounds)
+                    found = true
+                } else {
+                    union.union(nodeBounds)
+                }
+            }
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                walk(child, depth + 1)
+                child.recycle()
+            }
+        }
+        walk(root, 0)
+        if (!found || union.isEmpty) return null
+        if (union.width() >= bounds.width - 2f && union.height() >= bounds.height - 2f) return null
+        return union
     }
 
     private fun scrollBy(dx: Float, dy: Float, fromSidebar: Boolean, hapticDelta: Float = dy) {
@@ -492,7 +510,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         targetDisplayName = chosen.name.ifBlank { "Display ${chosen.id}" }
         gestures.reset("rebind")
         dragging = false
-        keyboardTapPending = false
         pressHold = false
         if (::topEdgeExit.isInitialized) topEdgeExit.reset()
         if (::bottomEdgeReveal.isInitialized) bottomEdgeReveal.reset()
@@ -504,13 +521,13 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private fun ensureDisplay() {
         val live = displays.display(targetDisplayId)
         if (live == null) {
-            if (dragging || keyboardTapPending) endDrag()
+            if (dragging) endDrag()
             rebindDisplay(keepCursor = true)
             return
         }
         // Rebinding resets gesture dispatch. Do that after a drag ends, not
         // while the finger is still holding a continued stroke.
-        if (dragging || keyboardTapPending) return
+        if (dragging) return
         if (!overlays.isAttached() || overlays.displayId != targetDisplayId) {
             rebindDisplay(keepCursor = true)
         }
@@ -518,7 +535,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
 
     private fun checkHealth() {
         gestures.recoverIfStuck()
-        if (dragging || keyboardTapPending) {
+        if (dragging) {
             if (displays.display(targetDisplayId) == null) {
                 endDrag()
                 rebindDisplay(keepCursor = true)
@@ -535,7 +552,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private fun recoverPointer() {
         gestures.reset("recover")
         dragging = false
-        keyboardTapPending = false
         pressHold = false
         rebindDisplay(keepCursor = true)
     }

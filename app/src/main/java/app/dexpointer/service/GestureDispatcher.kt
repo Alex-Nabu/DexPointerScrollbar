@@ -44,6 +44,9 @@ class GestureDispatcher(private val service: AccessibilityService) {
     private var endAfterSegment = false
     private var endX = 0f
     private var endY = 0f
+    private var dragCancelCount = 0
+    private var lastDragDySign = 0
+    private var dragSegmentStartedAt = 0L
 
     var onNeedsRecovery: (() -> Unit)? = null
 
@@ -129,12 +132,16 @@ class GestureDispatcher(private val service: AccessibilityService) {
         dragY = start.second
         dragDisplayId = displayId
         lastDragTime = SystemClock.uptimeMillis()
+        dragCancelCount = 0
+        lastDragDySign = 0
+        Log.d(DRAG_TAG, "start x=${start.first} y=${start.second}")
         pressDrag(start.first, start.second)
     }
 
     fun dragTo(x: Float, y: Float) {
         if (!drag.active || endAfterSegment) return
         val point = DragStroke.point(x, y)
+        noteVerticalReversal(point.second)
         if (!dragMoves.offer(point.first, point.second)) return
         dispatchLatestDrag(point.first, point.second)
     }
@@ -155,9 +162,9 @@ class GestureDispatcher(private val service: AccessibilityService) {
         if (!drag.active || endAfterSegment || dragMoves.inFlight) return
         if (drag.needsRestart || dragStroke == null) {
             pressDrag(dragX, dragY)
-            return
         }
-        continueDrag(dragX, dragY, willContinue = true)
+        // A same-pixel continuation injects no motion event. Android then
+        // reports the gesture cancelled, and the next restart sends ACTION_CANCEL.
     }
 
     private fun dispatchLatestDrag(x: Float, y: Float) {
@@ -170,6 +177,13 @@ class GestureDispatcher(private val service: AccessibilityService) {
 
     private val segmentWatchdog = Runnable {
         if (dragSegmentToken == 0 || !dragMoves.inFlight) return@Runnable
+        val now = SystemClock.uptimeMillis()
+        if (gate.inFlight() && gate.activeToken() == dragSegmentToken && !gate.isStuck(now, STUCK_MS)) {
+            // The continued stroke is still being injected. Dispatching the next
+            // gesture now would cancel it with ACTION_CANCEL.
+            armSegmentWatchdog()
+            return@Runnable
+        }
         onDragSegmentFinished(dragSegmentToken)
     }
 
@@ -194,17 +208,19 @@ class GestureDispatcher(private val service: AccessibilityService) {
             pressDrag(point.first, point.second)
             return
         }
-        // A reverse passes through near-zero velocity, so this 16 ms segment
-        // often finishes with no new point. Continue a same-pixel hold now.
-        // Leaving the gap until the 400 ms keepalive lets the reverse
-        // continuation arrive after the stroke end; a rounded start/end
-        // mismatch then cancels the held pointer.
+        // A reverse often finishes a 16 ms segment with no new point. Leave the
+        // continued stroke held. A same-pixel continuation produces no
+        // MotionEvent, and Android reports that empty gesture as cancelled.
+        if (!DragStroke.moves(dragX, dragY, point.first, point.second)) return
         continueDrag(point.first, point.second, willContinue = true)
     }
 
     private fun liftDrag(x: Float, y: Float) {
         val stroke = dragStroke
         val wasActive = drag.active || stroke != null
+        if (wasActive) {
+            Log.d(DRAG_TAG, "end segments=${drag.segments} cancels=$dragCancelCount")
+        }
         drag.end()
         dragMoves.reset()
         clearDrag()
@@ -336,6 +352,9 @@ class GestureDispatcher(private val service: AccessibilityService) {
         handler.removeCallbacks(dragKeepAlive)
         handler.removeCallbacks(segmentWatchdog)
         val strokeToLift = if ((drag.active || endAfterSegment || dragStroke != null) && !lifting) dragStroke else null
+        if (drag.active || endAfterSegment) {
+            Log.d(DRAG_TAG, "end segments=${drag.segments} cancels=$dragCancelCount reason=$reason")
+        }
         endAfterSegment = false
         dragSegmentToken = 0
         dragMoves.reset()
@@ -468,6 +487,15 @@ class GestureDispatcher(private val service: AccessibilityService) {
                 // The finger may still be down, so keep the drag and restart
                 // the pointer on the next move instead of ending the drag.
                 drag.onStrokeCancelled(token)
+                if (drag.active) {
+                    dragCancelCount += 1
+                    Log.d(
+                        DRAG_TAG,
+                        "cancelled token=$token current=${drag.currentToken} " +
+                            "needsRestart=${drag.needsRestart} inFlight=${dragMoves.inFlight} " +
+                            "stroke=${dragStroke != null} x=$dragX y=$dragY",
+                    )
+                }
                 onDragSegmentFinished(token)
             }
         }
@@ -519,6 +547,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
         dragToken = dispatchStroke(stroke, dragDisplayId, DRAG_TIMEOUT_MS)
         dragSegmentToken = dragToken
         dragMoves.start(dragX, dragY)
+        dragSegmentStartedAt = lastDragTime
         if (lastAccepted) armSegmentWatchdog()
         if (!lastAccepted) {
             drag.continuationFailed()
@@ -541,6 +570,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
             pressDrag(point.first, point.second)
             return
         }
+        if (willContinue && !DragStroke.moves(dragX, dragY, point.first, point.second)) return
         drag.beginContinuation()
         try {
             val path = Path().apply {
@@ -558,6 +588,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
             dragToken = dispatchStroke(next, dragDisplayId, DRAG_TIMEOUT_MS)
             dragSegmentToken = dragToken
             dragMoves.dispatched(dragX, dragY)
+            dragSegmentStartedAt = now
             if (lastAccepted) armSegmentWatchdog()
             if (!lastAccepted) {
                 drag.continuationFailed()
@@ -581,6 +612,23 @@ class GestureDispatcher(private val service: AccessibilityService) {
     private fun clearDrag() {
         dragStroke = null
         dragToken = 0
+    }
+
+    private fun noteVerticalReversal(y: Float) {
+        val dy = y - dragY
+        val sign = when {
+            dy > 0f -> 1
+            dy < 0f -> -1
+            else -> 0
+        }
+        if (sign != 0 && lastDragDySign != 0 && sign != lastDragDySign) {
+            val segmentMs = (SystemClock.uptimeMillis() - dragSegmentStartedAt).coerceAtLeast(0L)
+            Log.d(
+                DRAG_TAG,
+                "reverse x=$dragX y=$y fromY=$dragY segmentMs=$segmentMs inFlight=${dragMoves.inFlight}",
+            )
+        }
+        if (sign != 0) lastDragDySign = sign
     }
 
     /**
@@ -678,6 +726,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
 
     companion object {
         private const val TAG = "DexPointerGesture"
+        private const val DRAG_TAG = "DexPointerDrag"
         private const val TAP_MS = 48L
         private const val LONG_PRESS_MS = 650L
         private const val SCROLL_MS = 56L

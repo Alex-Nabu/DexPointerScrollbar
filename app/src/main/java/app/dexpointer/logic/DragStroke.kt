@@ -32,4 +32,15 @@ object DragStroke {
         if (endX == startX && endY == startY) return startX to startY
         return endX to endY
     }
+
+    /**
+     * A continued stroke has to change the rounded pixel. Android injects no
+     * motion event for a same-pixel continuation, then reports that gesture as
+     * cancelled because the event list is empty.
+     */
+    fun moves(fromX: Float, fromY: Float, toX: Float, toY: Float): Boolean {
+        val from = point(fromX, fromY)
+        val to = point(toX, toY)
+        return from.first != to.first || from.second != to.second
+    }
 }

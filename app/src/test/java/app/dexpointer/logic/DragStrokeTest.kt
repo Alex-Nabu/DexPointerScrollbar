@@ -1,6 +1,7 @@
 package app.dexpointer.logic
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,5 +49,11 @@ class DragStrokeTest {
         )
         assertTrue(dispatched[3].second > dispatched[2].second)
         assertTrue(dispatched[4].second > dispatched[3].second)
+    }
+
+    @Test
+    fun samePixelHoldIsNotAContinuedMove() {
+        assertFalse(DragStroke.moves(320.2f, 500.7f, 320.4f, 500.6f))
+        assertTrue(DragStroke.moves(320f, 501f, 320f, 540f))
     }
 }

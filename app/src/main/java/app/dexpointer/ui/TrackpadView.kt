@@ -32,12 +32,18 @@ class TrackpadView @JvmOverloads constructor(
     private var sidebarWidthPx = 0
     private var wheelActive = false
     private val dragReadyRunnable = Runnable {
-        val actions = recognizer.onHoldTick(android.os.SystemClock.uptimeMillis())
-        PointerRuntime.service?.handlePadActions(actions)
+        PointerRuntime.service?.let { service ->
+            recognizer.setDragArmEnabled(service.dragArmEnabled())
+            val actions = recognizer.onHoldTick(android.os.SystemClock.uptimeMillis())
+            service.handlePadActions(actions)
+        }
     }
     private val rightClickRunnable = Runnable {
-        val actions = recognizer.onHoldTick(android.os.SystemClock.uptimeMillis())
-        PointerRuntime.service?.handlePadActions(actions)
+        PointerRuntime.service?.let { service ->
+            recognizer.setDragArmEnabled(service.dragArmEnabled())
+            val actions = recognizer.onHoldTick(android.os.SystemClock.uptimeMillis())
+            service.handlePadActions(actions)
+        }
     }
 
     fun bind(settings: PointerSettings) {
@@ -127,6 +133,9 @@ class TrackpadView @JvmOverloads constructor(
 
     private fun handlePad(event: MotionEvent): Boolean {
         val sample = sampleFrom(event)
+        PointerRuntime.service?.let { service ->
+            recognizer.setDragArmEnabled(service.dragArmEnabled())
+        }
         val actions = when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 scheduleHolds()
