@@ -35,6 +35,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private lateinit var displayActions: DisplayActions
     private lateinit var quickActions: QuickActions
     private lateinit var topEdgeExit: TopEdgeExitController
+    private lateinit var bottomEdgeReveal: BottomEdgeRevealController
     private lateinit var mouseHover: MouseHoverInjector
     private val textBridge = PhoneTextBridge()
     private val handler = Handler(Looper.getMainLooper())
@@ -87,6 +88,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
                 if (settings.hapticsEnabled) haptics.playTopEdge()
             },
         )
+        bottomEdgeReveal = BottomEdgeRevealController(this, gestures)
         settings = store.load()
         store.register(this)
         displays.start()
@@ -113,6 +115,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (::topEdgeExit.isInitialized) topEdgeExit.reset()
+        if (::bottomEdgeReveal.isInitialized) bottomEdgeReveal.reset()
         if (::displays.isInitialized) displays.stop()
         if (::store.isInitialized) store.unregister(this)
         if (::overlays.isInitialized) overlays.detach()
@@ -316,6 +319,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         )
         overlays.moveCursor(cursor)
         topEdgeExit.onCursor(cursor, bounds, targetDisplayId, dragging)
+        bottomEdgeReveal.onCursor(cursor, bounds, targetDisplayId, dragging)
     }
 
     private fun click() {
@@ -409,6 +413,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         gestures.reset("rebind")
         dragging = false
         if (::topEdgeExit.isInitialized) topEdgeExit.reset()
+        if (::bottomEdgeReveal.isInitialized) bottomEdgeReveal.reset()
         overlays.attach(display, settings, cursor, bounds)
         refreshNotification()
         scheduleAutoHide()

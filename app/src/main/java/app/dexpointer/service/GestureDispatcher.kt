@@ -279,6 +279,20 @@ class GestureDispatcher(private val service: AccessibilityService) {
         dispatch(path, REVEAL_TASKBAR_MS, displayId)
     }
 
+    /**
+     * Tight off-center swipe inside the DeX bottom gesture strip.
+     * Used when the cursor reaches the bottom edge and the taskbar is hidden.
+     */
+    fun revealHiddenTaskbarSwipe(displayId: Int, width: Float, height: Float) {
+        if (width < 16f || height < 60f) return
+        val x = minOf(120f, width * 0.1f).coerceIn(8f, width - 8f)
+        val path = Path().apply {
+            moveTo(x, height - 1f)
+            lineTo(x, height - 52f)
+        }
+        dispatch(path, HIDDEN_TASKBAR_SWIPE_MS, displayId)
+    }
+
     fun backSwipe(displayId: Int, width: Float, height: Float) {
         if (width < 16f || height < 16f) return
         val y = (height * 0.5f).coerceIn(8f, height - 8f)
@@ -668,6 +682,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
         private const val ZOOM_MS = 160L
         private const val EDGE_SWIPE_MS = 140L
         private const val REVEAL_TASKBAR_MS = 180L
+        private const val HIDDEN_TASKBAR_SWIPE_MS = 120L
         private const val CALLBACK_SLACK_MS = 450L
         private const val TAP_TIMEOUT_MS = 500L
         private const val DRAG_TIMEOUT_MS = 1_200L
