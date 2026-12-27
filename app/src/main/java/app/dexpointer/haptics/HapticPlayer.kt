@@ -59,6 +59,12 @@ class HapticPlayer(context: Context) {
         vibrator.vibrate(effect)
     }
 
+    fun playTopEdge() {
+        if (!vibrator.hasVibrator()) return
+        val effect = composeTick(0.45f) ?: fallbackTick(0.45f)
+        vibrator.vibrate(effect)
+    }
+
     fun playDragReady() {
         if (!vibrator.hasVibrator()) return
         val effect = composeTick(0.85f) ?: fallbackTick(0.85f)

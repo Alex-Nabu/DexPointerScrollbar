@@ -29,6 +29,8 @@ class OverlayHost(
     private var bounds = DisplayBounds(1f, 1f)
     private var lastCursor = CursorPoint(0f, 0f)
     private var visible = true
+    private var drawnX = Float.NaN
+    private var drawnY = Float.NaN
     private val motion = CursorMotion()
     private val choreographer = Choreographer.getInstance()
     private var framesRunning = false
@@ -40,12 +42,16 @@ class OverlayHost(
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!framesRunning) return
-            val now = frameTimeNanos / 1_000_000L
+            if (!visible) {
+                framesRunning = false
+                return
+            }
             val drawn = motion.sample(android.os.SystemClock.uptimeMillis(), bounds)
             placeCursor(drawn)
             trailView?.add(drawn)
             if (motion.settled(bounds)) {
                 framesRunning = false
+                trailView?.stop()
             } else {
                 choreographer.postFrameCallback(this)
             }
@@ -63,6 +69,8 @@ class OverlayHost(
         cursorSize = (settings.cursorSizeDp * density).toInt().coerceAtLeast(16)
         lastCursor = cursor
         motion.snap(cursor, android.os.SystemClock.uptimeMillis())
+        drawnX = Float.NaN
+        drawnY = Float.NaN
 
         val trail = TrailView(displayContext).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -89,7 +97,6 @@ class OverlayHost(
         addSafely(wm, container, params)
         placeCursor(cursor)
         setVisible(settings.pointerVisible)
-        requestFrames()
     }
 
     fun setPointerKind(kind: PointerKind) {
@@ -102,7 +109,7 @@ class OverlayHost(
     fun moveCursor(point: CursorPoint) {
         lastCursor = point
         motion.setTarget(point, android.os.SystemClock.uptimeMillis())
-        requestFrames()
+        if (visible) requestFrames()
     }
 
     fun setPressed(pressed: Boolean) {
@@ -110,9 +117,28 @@ class OverlayHost(
     }
 
     fun setVisible(visible: Boolean) {
+        if (this.visible == visible && root?.visibility == if (visible) View.VISIBLE else View.INVISIBLE) {
+            if (visible) root?.alpha = 1f
+            return
+        }
         this.visible = visible
-        root?.visibility = if (visible) View.VISIBLE else View.GONE
-        if (!visible) trailView?.clear()
+        val container = root ?: return
+        container.animate().cancel()
+        if (visible) {
+            container.visibility = View.VISIBLE
+            container.alpha = 0f
+            container.animate().alpha(1f).setDuration(FADE_MS).start()
+            placeCursor(motion.drawnPoint())
+        } else {
+            framesRunning = false
+            choreographer.removeFrameCallback(frameCallback)
+            trailView?.clear()
+            container.animate().alpha(0f).setDuration(FADE_MS).withEndAction {
+                if (!this.visible) {
+                    container.visibility = View.INVISIBLE
+                }
+            }.start()
+        }
     }
 
     fun applySettings(settings: PointerSettings) {
@@ -120,15 +146,21 @@ class OverlayHost(
         cursorView?.setCursorStyle(settings.cursorStyle)
         trailView?.setColor(settings.cursorColor)
         trailView?.setTrailEnabled(settings.motionTrail)
-        cursorSize = (settings.cursorSizeDp * density).toInt().coerceAtLeast(16)
-        cursorView?.layoutParams = FrameLayout.LayoutParams(cursorSize, cursorSize)
-        placeCursor(motion.drawnPoint())
+        val nextSize = (settings.cursorSizeDp * density).toInt().coerceAtLeast(16)
+        if (nextSize != cursorSize) {
+            cursorSize = nextSize
+            cursorView?.layoutParams = FrameLayout.LayoutParams(cursorSize, cursorSize)
+            drawnX = Float.NaN
+            drawnY = Float.NaN
+            placeCursor(motion.drawnPoint())
+        }
         setVisible(settings.pointerVisible)
     }
 
     fun detach() {
         framesRunning = false
         choreographer.removeFrameCallback(frameCallback)
+        root?.animate()?.cancel()
         val wm = windowManager
         root?.let { view -> runCatching { wm?.removeViewImmediate(view) } }
         root = null
@@ -137,10 +169,11 @@ class OverlayHost(
         rootParams = null
         windowManager = null
         attachedDisplayId = Display.INVALID_DISPLAY
+        visible = true
     }
 
     private fun requestFrames() {
-        if (framesRunning || root == null) return
+        if (framesRunning || root == null || !visible) return
         framesRunning = true
         choreographer.postFrameCallback(frameCallback)
     }
@@ -149,8 +182,13 @@ class OverlayHost(
         val view = cursorView ?: return
         val hx = view.hotspotXFraction()
         val hy = view.hotspotYFraction()
-        view.translationX = point.x - cursorSize * hx
-        view.translationY = point.y - cursorSize * hy
+        val x = point.x - cursorSize * hx
+        val y = point.y - cursorSize * hy
+        if (x == drawnX && y == drawnY) return
+        drawnX = x
+        drawnY = y
+        view.translationX = x
+        view.translationY = y
     }
 
     private fun addSafely(wm: WindowManager, view: View, params: WindowManager.LayoutParams) {
@@ -200,13 +238,10 @@ class OverlayHost(
             ?: current
         params.preferredDisplayModeId = best.modeId
         params.preferredRefreshRate = best.refreshRate
-        if (Build.VERSION.SDK_INT >= 35) {
-            root?.setRequestedFrameRate(best.refreshRate)
-            cursorView?.setRequestedFrameRate(best.refreshRate)
-        }
     }
 
     companion object {
         private const val TAG = "DexPointerOverlay"
+        private const val FADE_MS = 160L
     }
 }

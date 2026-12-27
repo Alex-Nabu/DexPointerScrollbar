@@ -21,7 +21,7 @@ data class PointerSettings(
     val sidebarOpacity: Float = 0.55f,
     val hapticsEnabled: Boolean = true,
     val hapticIntensity: Float = 0.7f,
-    val autoHideMs: Long = 0L,
+    val autoHideMs: Long = DEFAULT_AUTO_HIDE_MS,
     val pointerVisible: Boolean = true,
     val displayPreference: DisplayPreference = DisplayPreference.AUTO,
     val naturalScroll: Boolean = true,
@@ -85,6 +85,7 @@ data class PointerSettings(
         const val MAX_SIDEBAR_DP = 56f
         const val MIN_OPACITY = 0.15f
         const val MAX_OPACITY = 1f
+        const val DEFAULT_AUTO_HIDE_MS = 5_000L
         const val MAX_AUTO_HIDE_MS = 30_000L
 
         val CURSOR_COLORS: IntArray = intArrayOf(

@@ -6,7 +6,7 @@ import org.junit.Test
 
 class EdgeRevealTest {
     @Test
-    fun topEdgeDoesNotReveal() {
+    fun topEdgeDoesNotRevealTheTaskbar() {
         val tracker = EdgeRevealTracker(edgePx = 3f, dwellMs = 280L)
         assertNull(tracker.onCursor(y = 1f, height = 1080f, nowMs = 0L, enabled = true))
         assertNull(tracker.onCursor(y = 0f, height = 1080f, nowMs = 280L, enabled = true))

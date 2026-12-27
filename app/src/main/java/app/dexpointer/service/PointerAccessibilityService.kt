@@ -35,8 +35,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private lateinit var displayActions: DisplayActions
     private lateinit var quickActions: QuickActions
     private lateinit var edgeReveal: EdgeRevealController
+    private lateinit var topEdgeExit: TopEdgeExitController
     private lateinit var mouseHover: MouseHoverInjector
-    private lateinit var metaKeys: MetaKeySender
     private val textBridge = PhoneTextBridge()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -47,7 +47,15 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private var targetDisplayName = "Phone"
     private var dragging = false
     private var scrollMapper = ScrollHapticMapper(28f, 0.7f, true)
-    private val hideRunnable = Runnable { runSafely("hide") { overlays.setVisible(false) } }
+    private val hideRunnable = Runnable {
+        runSafely("hide") {
+            if (dragging) {
+                scheduleAutoHide()
+                return@runSafely
+            }
+            overlays.setVisible(false)
+        }
+    }
     private val watchdog = object : Runnable {
         override fun run() {
             runSafely("watchdog") { checkHealth() }
@@ -67,12 +75,20 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         gestures = GestureDispatcher(this)
         gestures.onNeedsRecovery = { handler.post { runSafely("gesture recovery") { recoverPointer() } } }
         overlays = OverlayHost(this)
-        displays = DisplayTracker(this) { handler.post { runSafely("display change") { rebindDisplay(keepCursor = true) } } }
+        displays = DisplayTracker(this) {
+            handler.post { runSafely("display change") { rebindDisplay(keepCursor = true, force = false) } }
+        }
         displayActions = DisplayActions(this, gestures, handler)
         mouseHover = MouseHoverInjector(this)
-        metaKeys = MetaKeySender(this)
-        quickActions = QuickActions(this, gestures, displayActions, mouseHover, metaKeys)
+        quickActions = QuickActions(this, gestures, displayActions, mouseHover)
         edgeReveal = EdgeRevealController(handler, mouseHover, gestures)
+        topEdgeExit = TopEdgeExitController(
+            handler = handler,
+            taskbarExit = TaskbarExit(this, gestures, handler),
+            onTriggered = {
+                if (settings.hapticsEnabled) haptics.playTopEdge()
+            },
+        )
         settings = store.load()
         store.register(this)
         displays.start()
@@ -81,12 +97,6 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         startInForeground()
         handler.removeCallbacks(watchdog)
         handler.postDelayed(watchdog, WATCHDOG_MS)
-        metaKeys.logSystemActionsOnce()
-    }
-
-    override fun onCreateInputMethod(): android.accessibilityservice.InputMethod {
-        android.util.Log.i(MetaKeySender.TAG, "onCreateInputMethod")
-        return super.onCreateInputMethod()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -105,6 +115,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (::edgeReveal.isInitialized) edgeReveal.reset()
+        if (::topEdgeExit.isInitialized) topEdgeExit.reset()
         if (::displays.isInitialized) displays.stop()
         if (::store.isInitialized) store.unregister(this)
         if (::overlays.isInitialized) overlays.detach()
@@ -184,6 +195,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     fun runQuickAction(action: QuickAction): Boolean {
         return try {
             ensureDisplay()
+            noteActivity()
             gestures.recoverIfStuck()
             val delivered = quickActions.perform(
                 action = action,
@@ -226,6 +238,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private fun runDisplayAction(action: DisplayAction): Boolean {
         return try {
             ensureDisplay()
+            noteActivity()
             gestures.recoverIfStuck()
             val delivered = displayActions.perform(action, targetDisplayId, bounds.width, bounds.height)
             if (!delivered) showActionFailed()
@@ -306,6 +319,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         )
         overlays.moveCursor(cursor)
         edgeReveal.onCursor(cursor, bounds, targetDisplayId, dragging)
+        topEdgeExit.onCursor(cursor, bounds, targetDisplayId, dragging)
     }
 
     private fun click() {
@@ -364,6 +378,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private val hoverRunnable = Runnable {
         runSafely("hover") {
             if (dragging) return@runSafely
+            if (!settings.pointerVisible) return@runSafely
             overlays.setPointerKind(
                 pointerKind(
                     gestures.cursorHintAt(cursor.x, cursor.y, targetDisplayId, bounds.width, bounds.height),
@@ -372,11 +387,21 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         }
     }
 
-    private fun rebindDisplay(keepCursor: Boolean) {
+    private fun rebindDisplay(keepCursor: Boolean, force: Boolean = true) {
         settings = store.load()
         val chosen = displays.choose(settings.displayPreference) ?: return
         val display = displays.display(chosen.id) ?: return
         val newBounds = displays.boundsFor(display)
+        if (!force &&
+            keepCursor &&
+            overlays.isAttached() &&
+            overlays.displayId == chosen.id &&
+            targetDisplayId == chosen.id &&
+            bounds.width == newBounds.width &&
+            bounds.height == newBounds.height
+        ) {
+            return
+        }
         cursor = if (keepCursor && bounds.width > 0f) {
             CursorMath.rescale(cursor, bounds, newBounds)
         } else {
@@ -388,6 +413,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         gestures.reset("rebind")
         dragging = false
         edgeReveal.reset()
+        if (::topEdgeExit.isInitialized) topEdgeExit.reset()
         overlays.attach(display, settings, cursor, bounds)
         refreshNotification()
         scheduleAutoHide()

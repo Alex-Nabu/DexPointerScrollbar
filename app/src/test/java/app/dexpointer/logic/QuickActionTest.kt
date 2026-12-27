@@ -13,24 +13,6 @@ class QuickActionTest {
         )
         assertEquals(QuickAction.DEFAULT_SLOTS, PointerSettings().buttonSlots)
         assertFalse(QuickAction.entries.any { it.name == QuickAction.REMOVED_SHOW_WINDOW_BAR })
-        assertFalse(QuickAction.DEFAULT_SLOTS.contains(QuickAction.CMD_LEFT))
-        assertFalse(QuickAction.DEFAULT_SLOTS.contains(QuickAction.CMD_DOWN))
-        assertEquals("Cmd←", QuickAction.CMD_LEFT.shortLabel())
-        assertEquals("Cmd↓", QuickAction.CMD_DOWN.shortLabel())
-    }
-
-    @Test
-    fun cmdArrowSlotsRoundTripThroughTheCodec() {
-        val original = PointerSettings(
-            buttonSlots = listOf(
-                QuickAction.CMD_LEFT,
-                QuickAction.CMD_DOWN,
-                QuickAction.BACK,
-                QuickAction.RECENTS,
-            ),
-        )
-        val decoded = SettingsCodec.decode(SettingsCodec.encode(original))
-        assertEquals(original.buttonSlots, decoded.buttonSlots)
     }
 
     @Test

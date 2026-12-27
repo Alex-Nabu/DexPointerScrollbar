@@ -44,6 +44,13 @@ class TrailView(context: Context) : View(context) {
     }
 
     fun clear() {
+        if (points.isEmpty()) return
+        points.clear()
+        invalidate()
+    }
+
+    fun stop() {
+        if (!enabled || points.isEmpty()) return
         points.clear()
         invalidate()
     }

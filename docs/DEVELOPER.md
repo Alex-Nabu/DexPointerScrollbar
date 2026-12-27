@@ -28,8 +28,9 @@ The pointer defaults to a thick DeX-style arrow head with no stem: black, with a
   - Four-finger tap opens the Apps screen on Android 12 and later.
 - Scroll wheel on the phone trackpad, on the left or right edge. The default side is the right. The wheel is not drawn on the DeX or external display. Press the wheel, then drag up or down to keep scrolling, including after a pause. The wheel ticks with haptic feedback. Tapping the wheel does nothing.
 - Hold timing: the first vibration means drag mode is ready, and moving then click-and-drags. Holding still longer right-clicks and gives two vibrations. Both hold times are adjustable in Settings, and the right-click hold stays longer than the drag hold.
-- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, phone keyboard, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, inverted scroll, and which display the pointer uses. Inverted scroll is on by default and reverses both the side wheel and two-finger scrolling. Existing installs move to that default. Trackpad action buttons play a click haptic that follows the haptics switch and strength. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
-- The cursor is drawn on a Choreographer frame loop. The overlay window stays put, and the cursor view moves with translation. The overlay asks the display for its highest refresh rate at the current resolution.
+- Settings for pointer style, cursor size, cursor color, speed, acceleration, motion trail, phone keyboard, drag hold, right-click hold, wheel side, wheel width, wheel opacity, wheel scroll speed, two-finger scroll speed, haptics, haptic strength, auto-hide, natural scroll, inverted scroll, and which display the pointer uses. Inverted scroll is on by default and reverses both the side wheel and two-finger scrolling. Existing installs move to that default. Auto-hide defaults to 5 seconds. Existing installs that still had the old default, off, move to 5 seconds. The Settings slider can turn auto-hide off again. Trackpad action buttons play a click haptic that follows the haptics switch and strength. Both scroll-speed sliders are on the Settings screen. Haptic ticks follow finger travel, so a faster scroll speed does not change the tick spacing.
+- The cursor is drawn on a Choreographer frame loop only while it is moving. The overlay window stays put, and the cursor view moves with translation. The frame loop stops when the cursor settles or hides. The overlay asks the display for its highest refresh rate at the current resolution.
+- After 5 seconds with no trackpad movement, click, drag, scroll, or action button, the cursor fades out and the overlay view becomes invisible. The next trackpad touch, move, scroll, click, or action shows it again and restarts the idle timer. A held drag does not hide the cursor.
 - Material 3 screens with dynamic color on Android 12 and later, and a light or dark fallback theme.
 - Onboarding that opens Accessibility settings and explains restricted settings for sideloaded installs.
 - Persistent notification and Quick Settings tile to show or hide the pointer.
@@ -140,7 +141,11 @@ Round 15 tried seven accessibility variants. None of A through G revealed the ba
 - F: a swipe from y = 0 to `round(160*h/1080)` over 320 ms.
 - G: a search of the accessibility windows for a Restore or exit-immersive control.
 
-Round 16 removes the window-bar feature. There is no Show window bar button, no top-edge dwell, no Window bar method picker, and no `DexPointerWin` logging. A saved button slot that still names `SHOW_WINDOW_BAR` returns to that slot's default action. Saved `show_window_bar_at_top_edge` and `window_bar_method` values are dropped. The cursor does nothing when it reaches the top edge.
+Round 16 removes the window-bar feature. There is no Show window bar button, no Window bar method picker, and no `DexPointerWin` logging. A saved button slot that still names `SHOW_WINDOW_BAR` returns to that slot's default action. Saved `show_window_bar_at_top_edge` and `window_bar_method` values are dropped.
+
+On the Galaxy S23+ DeX display, `dumpsys accessibility` shows the DeX taskbar to `getWindowsOnAllDisplays()`: a `TYPE_SYSTEM` window from `com.sec.android.app.launcher`, bounds `(0, 1024 - 1920, 1080)`, 56 px tall at the bottom of the 1920×1080 display. The active app window is `TYPE_APPLICATION`, focused and active, with a title such as YouTube and a root package name. Clicking that app's taskbar icon twice, minimize then restore, leaves fullscreen.
+
+When the cursor stays at `y <= 2` on the DeX display for about 300 ms, DeX Pointer double-clicks that taskbar icon. The trigger re-arms only after the cursor moves below `y > 60`, and a 2 second cooldown keeps it from repeating. It finds the focused or active application window, then the bottom taskbar window, then the taskbar node whose text or content description matches the window title, launcher label, or package name. If no name matches, it uses a selected node or an active state description. The first click prefers `ACTION_CLICK`. About 300 ms later it looks up the taskbar node again for the second click, and taps the saved screen coordinates on that display if the node click is unavailable. The visible cursor stays at the top. The phone gives a short haptic pulse when the trigger fires. Each attempt logs under `DexPointerTop`: the active title and package, whether the taskbar window was found, the taskbar node descriptions, which node was clicked, and both click outcomes. Read it with `adb logcat -s DexPointerTop`.
 
 When the cursor parks on the bottom edge of a DeX display, DeX Pointer still tries to reveal a hidden taskbar:
 
@@ -163,17 +168,9 @@ Back, Home, and Recents use `performGlobalAction` only while the cursor is on th
 - Home clicks the Home control, or launches the Home intent on that display.
 - Close clicks the close button on the focused or top window's caption, and uses `ACTION_DISMISS` when that is what the window offers.
 
-The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, Toggle phone keyboard, Cmd + Left (Snap), or Cmd + Down (Restore/Min). The two Cmd actions are not on the default row. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
+The trackpad buttons default, left to right, to Close, Home, Back, and Recents. Settings can assign each slot another action: browser zoom in or out as a pinch at the cursor, Notifications, Screenshot of the cursor display, Scroll to top, Middle-click, Copy, Paste, Select all, Lock screen, or Toggle phone keyboard. Middle-click uses mouse injection when the platform allows it, and otherwise long-presses the item under the cursor. A failed action shows a short toast and does not stop the service.
 
-### Experimental Cmd + arrow window shortcuts
-
-One UI 8.5 DeX has **Settings → Connected devices → Samsung DeX → Cmd + arrows to move windows**. That setting maps Cmd/Meta + Left/Right/Up/Down to snap or move a window, alongside Win + Shift + arrows. Round 17 adds an experimental attempt to send those chords from an assignable trackpad button so they can be tried on the phone and glasses.
-
-The accessibility service sets `flagInputMethodEditor`. On API 33 and later that lets `AccessibilityService.getInputMethod()` return the service input method created by the default `onCreateInputMethod()`. **Cmd + Left (Snap)** sends `KEYCODE_META_LEFT` down, `KEYCODE_DPAD_LEFT` down and up with `META_META_ON | META_META_LEFT_ON`, then `KEYCODE_META_LEFT` up. **Cmd + Down (Restore/Min)** sends the same chord with `KEYCODE_DPAD_DOWN`. Each event uses `InputDevice.SOURCE_KEYBOARD` and does not set `FLAG_SOFT_KEYBOARD`. The events go through `getInputMethod()?.currentInputConnection?.sendKeyEvent(...)`.
-
-This path is experimental and still needs on-device verification. `InputConnection.sendKeyEvent` delivers the key to the focused app's input connection. It does not go through WindowManager's global key intercept, which is where a hardware keyboard shortcut is normally handled. `currentInputConnection` is also null unless an editor is active, so a press can fail when no text field is focused. After installing this build, turn the accessibility service off and on so the new input-method flag takes effect.
-
-Each press logs under `DexPointerKey`: whether `inputMethod` and `currentInputConnection` were non-null, and which key events were sent. On service connect, and again on the first press if that log has not already run, the service logs `getSystemActions()` once, with each action id and label, so One UI 8.5 can be checked for desktop or window system actions. Read the log with `adb logcat -s DexPointerKey`.
+The Cmd + Left and Cmd + Down actions from 1.3.2 did not move or restore a DeX window on the phone. Those assignable actions, `flagInputMethodEditor`, the `AccessibilityInputConnection.sendKeyEvent` helper, and `DexPointerKey` logging are removed. A saved slot that still names `CMD_LEFT` or `CMD_DOWN` returns to that slot's default action.
 
 Hold-and-drag uses the same path in every app, including Firefox. Each continued stroke lasts about 16 ms. Android starts a continued stroke at the previous stroke's scheduled end, so sending every finger move queues those strokes and the content falls behind. While one segment is in flight, later moves replace a single pending point. When that segment finishes, only the latest point is sent.
 
@@ -210,8 +207,8 @@ DeX Pointer is released under the MIT License. If you use, modify, or redistribu
 
 ## Project layout
 
-- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, DeX action labels, Meta/Cmd arrow chords, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
-- `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, experimental Meta key sending, and edge reveal.
+- `app/src/main/java/app/dexpointer/logic` — cursor math, cursor smoothing, edge-reveal timing, top-edge dwell, taskbar icon matching, DeX action labels, scroll-to-haptic mapping, settings codec, display choice, and touchpad gesture recognition.
+- `app/src/main/java/app/dexpointer/service` — accessibility service, overlays, gesture injection, DeX display actions, taskbar fullscreen exit, and edge reveal.
 - `app/src/test` — unit tests for the non-UI logic.
 
 ☕ Tip the dev (BTC): `1FcVzYjQbWcaxhhY8g8txG4EoUpxm8wYuu`

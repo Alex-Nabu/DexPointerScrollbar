@@ -20,9 +20,11 @@ class DisplayTracker(
 ) : DisplayManager.DisplayListener {
     private val displayManager = context.getSystemService(DisplayManager::class.java)
     private val windowContexts = mutableMapOf<Int, Context>()
+    private var lastSignature = ""
 
     fun start() {
         displayManager.registerDisplayListener(this, null)
+        lastSignature = signature()
     }
 
     fun stop() {
@@ -66,17 +68,30 @@ class DisplayTracker(
 
     override fun onDisplayAdded(displayId: Int) {
         windowContexts.remove(displayId)
-        onDisplaysChanged()
+        notifyIfDisplaySetChanged()
     }
 
     override fun onDisplayRemoved(displayId: Int) {
         windowContexts.remove(displayId)
-        onDisplaysChanged()
+        notifyIfDisplaySetChanged()
     }
 
     override fun onDisplayChanged(displayId: Int) {
         windowContexts.remove(displayId)
+        notifyIfDisplaySetChanged()
+    }
+
+    private fun notifyIfDisplaySetChanged() {
+        val next = signature()
+        if (next == lastSignature) return
+        lastSignature = next
         onDisplaysChanged()
+    }
+
+    private fun signature(): String {
+        return snapshots().joinToString(separator = "|") { snapshot ->
+            "${snapshot.id}:${snapshot.width}x${snapshot.height}:${snapshot.isOn}:${snapshot.isPresentation}"
+        }
     }
 
     private fun realSize(display: Display): Pair<Int, Int> {

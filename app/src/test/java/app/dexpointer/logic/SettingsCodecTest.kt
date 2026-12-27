@@ -18,6 +18,7 @@ class SettingsCodecTest {
         assertFalse(defaults.phoneKeyboard)
         assertTrue(defaults.hapticsEnabled)
         assertTrue(defaults.invertedScroll)
+        assertEquals(PointerSettings.DEFAULT_AUTO_HIDE_MS, defaults.autoHideMs)
     }
 
     @Test

@@ -26,7 +26,6 @@ class QuickActions(
     private val gestures: GestureDispatcher,
     private val displayActions: DisplayActions,
     private val mouse: MouseHoverInjector,
-    private val metaKeys: MetaKeySender,
 ) {
     private val screenshotExecutor = Executors.newSingleThreadExecutor()
 
@@ -68,7 +67,6 @@ class QuickActions(
                     togglePhoneKeyboard()
                     true
                 }
-                QuickAction.CMD_LEFT, QuickAction.CMD_DOWN -> metaKeys.send(action)
             }
         } catch (error: RuntimeException) {
             Log.w(TAG, "Quick action $action failed on display $displayId", error)
