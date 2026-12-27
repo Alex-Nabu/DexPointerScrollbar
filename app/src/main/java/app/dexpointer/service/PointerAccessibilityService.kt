@@ -16,6 +16,7 @@ import app.dexpointer.haptics.HapticPlayer
 import app.dexpointer.logic.CursorHint
 import app.dexpointer.logic.CursorMath
 import app.dexpointer.logic.CursorPoint
+import app.dexpointer.logic.KeyboardTarget
 import app.dexpointer.logic.DisplayAction
 import app.dexpointer.logic.DisplayBounds
 import app.dexpointer.logic.QuickAction
@@ -47,10 +48,13 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private var targetDisplayName = "Phone"
     private var dragging = false
     private var pressHold = false
+    private var keyboardTapPending = false
+    private var keyboardTapX = 0f
+    private var keyboardTapY = 0f
     private var scrollMapper = ScrollHapticMapper(28f, 0.7f, true)
     private val hideRunnable = Runnable {
         runSafely("hide") {
-            if (dragging) {
+            if (dragging || keyboardTapPending) {
                 scheduleAutoHide()
                 return@runSafely
             }
@@ -108,6 +112,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     override fun onInterrupt() {
         runSafely("interrupt") {
             if (dragging) endDrag()
+            keyboardTapPending = false
+            pressHold = false
             gestures.reset("interrupt")
             dragging = false
         }
@@ -221,6 +227,11 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     fun cancelActiveDrag() {
         runSafely("cancel drag") {
             if (dragging) endDrag()
+            else if (keyboardTapPending) {
+                keyboardTapPending = false
+                pressHold = false
+                overlays.setPressed(false)
+            }
         }
     }
 
@@ -351,25 +362,71 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     }
 
     private fun startDrag() {
-        dragging = true
         pressHold = true
         cancelEdgeTriggers()
         overlays.setPressed(true)
+        if (KeyboardTarget.suppressDrag(keyboardUnderCursor())) {
+            // Keep the pointer on the key. A drag stroke would send MOVE events
+            // that the keyboard can turn into a second key press.
+            keyboardTapPending = true
+            keyboardTapX = cursor.x
+            keyboardTapY = cursor.y
+            dragging = false
+            return
+        }
+        keyboardTapPending = false
+        dragging = true
         gestures.startDrag(cursor.x, cursor.y, targetDisplayId)
     }
 
     private fun dragBy(dx: Float, dy: Float) {
+        if (keyboardTapPending) return
         moveBy(dx, dy)
         if (dragging) gestures.dragTo(cursor.x, cursor.y)
     }
 
     private fun endDrag() {
+        if (keyboardTapPending) {
+            keyboardTapPending = false
+            pressHold = false
+            overlays.setPressed(false)
+            gestures.tap(keyboardTapX, keyboardTapY, targetDisplayId)
+            if (settings.hapticsEnabled) haptics.playClick(intensity = settings.hapticIntensity)
+            cancelEdgeTriggers()
+            return
+        }
         if (!dragging) return
         dragging = false
         pressHold = false
         overlays.setPressed(false)
         gestures.endDrag(cursor.x, cursor.y)
         cancelEdgeTriggers()
+    }
+
+    private fun keyboardUnderCursor(): Boolean {
+        return try {
+            val windows = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                windowsOnAllDisplays.get(targetDisplayId).orEmpty()
+            } else {
+                windows.orEmpty()
+            }
+            windows.any { window ->
+                val bounds = android.graphics.Rect()
+                window.getBoundsInScreen(bounds)
+                KeyboardTarget.contains(
+                    windowType = window.type,
+                    packageName = window.root?.packageName?.toString(),
+                    left = bounds.left,
+                    top = bounds.top,
+                    right = bounds.right,
+                    bottom = bounds.bottom,
+                    x = cursor.x,
+                    y = cursor.y,
+                )
+            }
+        } catch (_: RuntimeException) {
+            false
+        }
     }
 
     private fun scrollBy(dx: Float, dy: Float, fromSidebar: Boolean, hapticDelta: Float = dy) {
@@ -435,6 +492,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
         targetDisplayName = chosen.name.ifBlank { "Display ${chosen.id}" }
         gestures.reset("rebind")
         dragging = false
+        keyboardTapPending = false
+        pressHold = false
         if (::topEdgeExit.isInitialized) topEdgeExit.reset()
         if (::bottomEdgeReveal.isInitialized) bottomEdgeReveal.reset()
         overlays.attach(display, settings, cursor, bounds)
@@ -445,13 +504,13 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private fun ensureDisplay() {
         val live = displays.display(targetDisplayId)
         if (live == null) {
-            if (dragging) endDrag()
+            if (dragging || keyboardTapPending) endDrag()
             rebindDisplay(keepCursor = true)
             return
         }
         // Rebinding resets gesture dispatch. Do that after a drag ends, not
         // while the finger is still holding a continued stroke.
-        if (dragging) return
+        if (dragging || keyboardTapPending) return
         if (!overlays.isAttached() || overlays.displayId != targetDisplayId) {
             rebindDisplay(keepCursor = true)
         }
@@ -459,7 +518,7 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
 
     private fun checkHealth() {
         gestures.recoverIfStuck()
-        if (dragging) {
+        if (dragging || keyboardTapPending) {
             if (displays.display(targetDisplayId) == null) {
                 endDrag()
                 rebindDisplay(keepCursor = true)
@@ -476,6 +535,8 @@ class PointerAccessibilityService : AccessibilityService(), SharedPreferences.On
     private fun recoverPointer() {
         gestures.reset("recover")
         dragging = false
+        keyboardTapPending = false
+        pressHold = false
         rebindDisplay(keepCursor = true)
     }
 

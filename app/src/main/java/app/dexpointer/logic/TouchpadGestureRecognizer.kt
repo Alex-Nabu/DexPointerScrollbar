@@ -191,7 +191,10 @@ class TouchpadGestureRecognizer(
             Mode.ONE_PENDING, Mode.DRAG_ARMED -> {
                 val duration = sample.timeMs - downTime
                 val moved = hypot((sample.x - downX).toDouble(), (sample.y - downY).toDouble()).toFloat()
-                if (moved <= touchSlopPx && duration < rightClickHoldMs && mode == Mode.ONE_PENDING) {
+                // Drag-arm only means a later move may click-and-drag. A release
+                // that never left touch slop is still one tap, including a key
+                // press that lasted a little past the drag-arm hold.
+                if (moved <= touchSlopPx && duration < rightClickHoldMs) {
                     if (sample.timeMs - lastTapUpTime <= doubleTapTimeoutMs) {
                         actions += PadAction(PadActionType.DOUBLE_CLICK)
                     } else {

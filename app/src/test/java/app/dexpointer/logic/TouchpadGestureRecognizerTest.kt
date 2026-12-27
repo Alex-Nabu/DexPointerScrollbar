@@ -91,6 +91,29 @@ class TouchpadGestureRecognizerTest {
     }
 
     @Test
+    fun slightlyLongKeyHoldReleasesAsOneClick() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        assertEquals(listOf(PadActionType.DRAG_READY), pad.onHoldTick(320).map { it.type })
+        val release = pad.onUp(sample(time = 360))
+        assertEquals(listOf(PadActionType.LEFT_CLICK), release.map { it.type })
+        assertTrue(release.none { it.type == PadActionType.DRAG_START || it.type == PadActionType.DRAG_END })
+    }
+
+    @Test
+    fun slightlyLongKeyHoldMovingAwayDoesNotAlsoClick() {
+        val pad = recognizer()
+        pad.onDown(sample(time = 0))
+        pad.onHoldTick(320)
+        val start = pad.onMove(sample(x = 128f, y = 100f, time = 350))
+        assertEquals(PadActionType.DRAG_START, start.first().type)
+        assertTrue(start.none { it.type == PadActionType.LEFT_CLICK })
+        val end = pad.onUp(sample(x = 140f, y = 100f, time = 390))
+        assertEquals(listOf(PadActionType.DRAG_END), end.map { it.type })
+        assertTrue(end.none { it.type == PadActionType.LEFT_CLICK || it.type == PadActionType.DOUBLE_CLICK })
+    }
+
+    @Test
     fun holdThenDragStartsClickAndDrag() {
         val pad = recognizer()
         pad.onDown(sample(time = 0))
